@@ -53,6 +53,14 @@ def browser() -> str:
     return ""
 
 
+def short(path: Path) -> str:
+    """A path as you'd type it: ~/… when it is under your home folder."""
+    try:
+        return str(Path("~") / Path(path).resolve().relative_to(Path.home().resolve()))
+    except ValueError:
+        return str(path)
+
+
 def html_to_pdf(html: Path, pdf: Path) -> tuple:
     b = browser()
     if not b:

@@ -38,6 +38,8 @@ From then on the laptop opens by itself and syncs on its own.
 
 ## Your five steps
 
+**Step by step, with pictures of every screen: [the Relay Desk guide (PDF)](docs/Relay-Desk-Guide.pdf)** ([Markdown](docs/guide.md)).
+
 | # | You | Relay Desk does |
 |---|---|---|
 | 1 | **New order** (n): paste the client's requirements page, **Run** | Screens it (red flags → a polite decline; volume, provider's port 25 and rDNS, where DNS lives) and prepares the welcome, access and Cloudflare-token messages |
@@ -68,6 +70,8 @@ client, and what only the client can do (their hoster's port 25 and rDNS, their 
   key off your clients' servers if you no longer trust it.
 
 ## Development
+
+The guide: edit `docs/guide.md`, then `python docs/screens.py` (remakes the pictures from the real app, headless) and `python docs/build-guide.py` (the PDF).
 
 ```bash
 python -m pip install -r requirements.txt -r requirements-dev.txt

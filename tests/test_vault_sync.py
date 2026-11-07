@@ -131,7 +131,7 @@ def test_first_run_then_a_restart_opens_by_itself(tmp_path, monkeypatch, remote)
     async def wait_for(app, pilot, kind, tries=600):
         for _ in range(tries):
             await pilot.pause(0.05)
-            if isinstance(app.screen, kind):
+            if isinstance(app.screen, kind) and app.screen.query("Button"):  # pushed and drawn
                 return app.screen
         errors = [str(w.render()) for w in app.screen.query(".setup-error")]
         raise AssertionError(f"never reached {kind.__name__}; on {type(app.screen).__name__}: {errors}")

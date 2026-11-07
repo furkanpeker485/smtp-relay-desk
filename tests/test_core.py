@@ -5,7 +5,7 @@ import os
 
 import pytest
 
-from relay_desk import config, handover, messages, providers, screening, store
+from relay_desk import config, handover, messages, providers, screening, steps, store
 
 
 @pytest.fixture(autouse=True)
@@ -158,6 +158,8 @@ def test_the_app_starts_shows_orders_and_screens_one():
             assert o.step("screen")["state"] == "done"
             assert "M1" in str(app.query_one("#msg-title").render())
             assert "Run: Check the server" in str(app.query_one("#run").label)
+            log = o.path("log.txt").read_text(encoding="utf-8")
+            assert "━━ Screen the order" in log and "[b]" not in log  # the header is bold, not literal markup
     asyncio.run(go())
 
 
@@ -292,3 +294,30 @@ def test_the_button_says_continue_for_a_step_that_stopped():
             app.reload_orders(o.slug); await pilot.pause()
             assert str(app.query_one("#run").label) == "▶ Run: Hand over"
     asyncio.run(go())
+
+
+def test_aftercare_offer_names_the_relay_and_the_button_says_run_again():
+    from relay_desk.app import RelayDesk
+    o = order(provider="OVH VPS", company="Acme Logistics", platform="upwork")
+    o.data["delivered_at"] = "2026-11-01"
+    for s in store.STEPS[:-1]:
+        o.set_step(s, "done")
+    o.save()
+    res = steps.aftercare(o, log=lambda line: None)
+    offer = dict(res["messages"])["Monitoring retainer offer"]
+    assert "SMTP relay" in offer and "n8n" not in offer
+
+    async def go():
+        app = RelayDesk()
+        async with app.run_test(size=(160, 48)) as pilot:
+            await pilot.pause()
+            assert "Run again: Aftercare" in str(app.query_one("#run").label)
+    asyncio.run(go())
+
+
+def test_paths_under_home_are_shown_with_a_tilde(tmp_path):
+    from pathlib import Path
+
+    from relay_desk import system
+    assert system.short(Path.home() / "x" / "y.zip") == str(Path("~") / "x" / "y.zip")
+    assert system.short(Path("/elsewhere/y.zip")).endswith("y.zip")

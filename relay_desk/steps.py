@@ -4,7 +4,7 @@ import platform
 import re
 from datetime import datetime, timedelta, timezone
 
-from . import config, handover, messages, screening, store
+from . import config, handover, messages, screening, store, system
 from .remote import Remote, exports
 
 
@@ -213,7 +213,7 @@ def handover_step(order, log=print):
     msgs.append(("Delivery message (paste with the zip)", note))
     msgs.append(("M10 · Remove my access afterwards", messages.render("M10", order)[0]))
     z = handover.bundle(order, files)
-    findings.append(("ok", f"Package ready: {z}"))
+    findings.append(("ok", f"Package ready: {system.short(z)}"))
     left = sorted(set(left))
     if left:
         findings.append(("warn", "Fill these before sending (Edit order, or the files in delivery/): " + ", ".join(left)))
@@ -233,7 +233,8 @@ def aftercare(order, log=print):
         findings.append(("ok" if days >= 0 else "warn",
                          f"Warranty ends {end:%Y-%m-%d} ({days} days left)" if days >= 0 else
                          f"Warranty ended {end:%Y-%m-%d}: further work is a separate contract"))
-        msgs.append(("Monitoring retainer offer", messages.first_block(config.UPWORK_OFFER)))
+        msgs.append(("Monitoring retainer offer",  # the Upwork offer serves two gigs: this one is the relay
+                     messages.first_block(config.UPWORK_OFFER).replace("[SMTP relay / n8n server]", "SMTP relay")))
     else:
         findings.append(("ok", "Fiverr: every job after delivery is a custom offer (M9)."))
         msgs.append(("Monthly maintenance offer", messages.first_block(config.FIVERR_OFFER)))

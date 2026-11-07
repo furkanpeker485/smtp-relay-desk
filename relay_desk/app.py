@@ -229,7 +229,7 @@ class RelayDesk(App):
     @work(exclusive=True, group="sync")
     async def action_sync(self):
         if self.master:
-            self.write_log("━━ Sync")
+            self.write_log("━━ Sync", bold=True)
             await self.sync_now()
         else:
             self.notify("Not unlocked yet", severity="warning")
@@ -306,7 +306,8 @@ class RelayDesk(App):
             step.query_one(".step-state", Static).update(f"[{color}]{word}[/]")
         run = self.query_one("#run", Button)
         # A step that ran but didn't finish carries on where it stopped (order.json here, the tool's markers on the server).
-        verb = "Run" if o.step(cur)["state"] == "todo" else "Continue"
+        all_done = all(o.step(s)["state"] == "done" for s in store.STEPS)
+        verb = "Run again" if all_done else "Run" if o.step(cur)["state"] == "todo" else "Continue"
         run.label = f"▶ {verb}: {store.STEP_TITLES[cur]}"
         run.disabled = self.busy
         res = o.data.get("results", {}).get(cur) or {}
@@ -337,8 +338,9 @@ class RelayDesk(App):
         area.text = body
 
     # ------------------------------------------------------------------ actions
-    def write_log(self, line: str):
-        self.query_one("#log", RichLog).write(escape(line))
+    def write_log(self, line: str, bold: bool = False):
+        """A line in the log pane (escaped: tool output may hold [brackets]) and in the order's log.txt (plain)."""
+        self.query_one("#log", RichLog).write(f"[b]{escape(line)}[/b]" if bold else escape(line))
         if self.order:
             self.order.log(line)
 
@@ -377,7 +379,7 @@ class RelayDesk(App):
             self.busy = True
             self.query_one("#run", Button).disabled = True
             step = self.order.current_step
-            self.write_log(f"[b]━━ {store.STEP_TITLES[step]} · {self.order.title}[/b]")
+            self.write_log(f"━━ {store.STEP_TITLES[step]} · {self.order.title}", bold=True)
             self.run_step(self.order.slug, step)
 
     def action_recheck(self):
@@ -388,7 +390,7 @@ class RelayDesk(App):
                 return
             self.busy = True
             self.query_one("#run", Button).disabled = True
-            self.write_log(f"[b]━━ Recheck · {self.order.title}[/b]")
+            self.write_log(f"━━ Recheck · {self.order.title}", bold=True)
             self.run_step(self.order.slug, "recheck")
 
     @work(thread=True, exclusive=True)

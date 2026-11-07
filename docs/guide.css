@@ -1,0 +1,23 @@
+@page { size: A4; margin: 16mm 15mm 18mm; }
+:root { --ink: #1d1f23; --muted: #6e6a62; --line: #e2dbce; --accent: #f2a93b; --paper: #faf8f4; --code: #f1ece2; }
+body { font-family: -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif; font-size: 10.5pt; line-height: 1.5;
+       color: var(--ink); background: #fff; margin: 0; }
+h1 { font-size: 24pt; margin: 0 0 2pt; letter-spacing: -0.02em; }
+h1::before { content: "◉━┳━ TURNKEY FLOWS"; display: block; font-size: 9pt; letter-spacing: .14em; color: var(--accent);
+             font-weight: 700; margin-bottom: 8pt; }
+h1 + p { color: var(--muted); margin-top: 0; font-size: 11.5pt; }
+h2 { font-size: 15pt; margin: 22pt 0 6pt; padding-top: 8pt; border-top: 2px solid var(--accent); break-after: avoid; }
+h3 { font-size: 12pt; margin: 16pt 0 4pt; break-after: avoid; }
+h2 + p, h3 + p { break-before: avoid; }
+p img, li img { display: block; width: 100%; margin: 6pt 0 2pt; border-radius: 6px; border: 1px solid #2b2f36;
+                break-inside: avoid; }
+p:has(> img) { break-inside: avoid; margin: 8pt 0 10pt; }
+li > p:has(> img) { margin-left: -1.2em; }
+code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 9pt; background: var(--code);
+       padding: 1px 4px; border-radius: 3px; }
+pre { background: #14171c; color: #e3e6ea; padding: 9pt 11pt; border-radius: 6px; white-space: pre-wrap; break-inside: avoid; }
+pre code { background: none; color: inherit; padding: 0; }
+table { border-collapse: collapse; width: 100%; margin: 6pt 0; font-size: 9.5pt; break-inside: avoid; }
+th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 4pt 8pt 4pt 0; vertical-align: top; }
+th { font-size: 8pt; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+strong { font-weight: 650; }
