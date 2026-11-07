@@ -41,11 +41,21 @@ class SignInScreen(SetupForm):
             yield Static(
                 "Relay Desk keeps your orders encrypted in your private repo, so any laptop of yours can get them back.\n\n"
                 "Make a token on GitHub (2 minutes, once per laptop):\n"
-                f"  1. Open GitHub's token page (button below) and sign in.\n"
-                f"  2. Token name: Relay Desk · {system.device_name()}. Expiration: 1 year.\n"
-                f"  3. Repository access → Only select repositories → {config.APP_REPO} and {config.GIG_REPO}.\n"
-                "  4. Permissions → Repository permissions → Contents: Read and write.\n"
-                "  5. Generate token, copy it, paste it below.", classes="setup-text")
+                "  1. Open GitHub's token page (button below) and sign in.\n"
+                f"  2. Token name: Relay Desk · {system.device_name()}\n"
+                f"     Resource owner: {config.GITHUB_OWNER}. Expiration: 1 year (366 days).\n"
+                "  3. Repository access → Only select repositories, then pick both:\n"
+                f"       • {config.APP_REPO}\n"
+                f"       • {config.GIG_REPO}\n"
+                "     (the Repositories tab below it then shows 2)\n"
+                "  4. Permissions → Repositories tab → Add permissions:\n"
+                "       • type Contents in the search box and tick it;\n"
+                "       • close the list, find the Contents row and change\n"
+                "         Read-only to Read and write.\n"
+                "     Metadata (Read-only) is added by GitHub by itself: leave it.\n"
+                "     Nothing else: no Account permissions, no other repository ones.\n"
+                "  5. Generate token, copy it (it starts with github_pat_), paste it below.",
+                classes="setup-text")
             yield Label("GitHub username", classes="setup-muted")
             yield Input(github.settings().get("github_user") or config.GITHUB_OWNER, id="user")
             yield Label("Token (kept in this laptop's keychain, never shown again)", classes="setup-muted")

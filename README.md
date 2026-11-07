@@ -23,8 +23,14 @@ The first start sets up its own Python environment. Everything else it fetches a
 
 ### First run on a laptop (two screens, once)
 
-1. **Sign in to GitHub.** A fine-grained token that can reach only `smtp-relay-desk` and `smtp-relay-gig` (Contents:
-   read and write). The screen walks you through making it; the token goes into this laptop's keychain.
+1. **Sign in to GitHub.** A fine-grained token that can reach only your two repos; it goes into this laptop's
+   keychain. The screen walks you through it; on [GitHub's token page](https://github.com/settings/personal-access-tokens/new):
+   - **Token name** `Relay Desk · <this laptop>`, **Resource owner** `furkanpeker485`, **Expiration** 1 year.
+   - **Repository access** → *Only select repositories* → pick `smtp-relay-desk` **and** `smtp-relay-gig` (the
+     Repositories tab then shows 2).
+   - **Permissions** → *Repositories* tab → **Add permissions** → search `Contents`, tick it, then change its row from
+     *Read-only* to **Read and write**. *Metadata (Read-only)* is added by GitHub itself; leave it. Nothing else.
+   - **Generate token**, copy it (`github_pat_…`), paste it into Relay Desk.
 2. **Your passphrase.** On your first laptop you choose it and get a **recovery key**, shown once (keep it in your
    password manager, away from the laptop). On every other laptop you type the passphrase (or the recovery key) once.
 
