@@ -133,19 +133,20 @@ def test_first_run_then_a_restart_opens_by_itself(tmp_path, monkeypatch, remote)
             await pilot.pause(0.05)
             if isinstance(app.screen, kind):
                 return app.screen
-        raise AssertionError(f"never reached {kind.__name__}; on {type(app.screen).__name__}")
+        errors = [str(w.render()) for w in app.screen.query(".setup-error")]
+        raise AssertionError(f"never reached {kind.__name__}; on {type(app.screen).__name__}: {errors}")
 
     async def first_run():
         app = RelayDesk()
         async with app.run_test(size=(160, 50)) as pilot:
             s = await wait_for(app, pilot, SignInScreen)
             s.query_one("#token").value = "github_pat_TEST"
-            await pilot.click("#connect")
+            s.query_one("#connect").press()
             s = await wait_for(app, pilot, CreateVaultScreen)
             s.query_one("#p1").value = s.query_one("#p2").value = "correct horse battery staple"
-            await pilot.click("#create")
+            s.query_one("#create").press()
             await wait_for(app, pilot, RecoveryScreen)
-            await pilot.click("#saved")
+            app.screen.query_one("#saved").press()
             for _ in range(600):
                 await pilot.pause(0.05)
                 if app.master:
