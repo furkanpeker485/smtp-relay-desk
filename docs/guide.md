@@ -80,7 +80,7 @@ After the first run, the laptop opens Relay Desk by itself and syncs on its own.
 
 ### Step 0: create the order
 
-1. Accept the order on Fiverr or Upwork, and open the client's **requirements page** (their answers to your questions).
+1. Accept the order on Fiverr or Upwork, and open the client's **requirements page** (the client's answers to your questions).
 2. In Relay Desk, press **n** (or click **+ New order**).
 3. Select everything on the requirements page, copy it, and paste it into the big box at the top.
 
@@ -115,7 +115,7 @@ After the first run, the laptop opens Relay Desk by itself and syncs on its own.
 Then it prepares the messages:
 
 - **M1 · Welcome and what I need:** SSH access (with your public key to add), a Cloudflare API token, the relay
-  domain, and confirmation that their hoster allows outbound port 25.
+  domain, and confirmation that the client's hoster allows outbound port 25.
 - **M2 · Cloudflare API token:** how the client makes the token, click by click.
 
 ![Step 1: the findings, and M1 ready to copy](img/step1-screened.png)
@@ -185,7 +185,7 @@ When the build was waiting only for these, a recheck that finds everything in pl
 ![Step 3 done: 19 of 19 checks passed](img/step3-built.png)
 
 If it stops for the client (a missing DNS record on a domain that isn't on Cloudflare, or reverse DNS), it gives you
-the message (**M6** with the exact records, or **M4**). When they confirm, press **Continue**: it carries on where it
+the message (**M6** with the exact records, or **M4**). When the client confirms, press **Continue**: it carries on where it
 stopped and doesn't start again.
 
 ### Step 4: Hand over
@@ -194,7 +194,7 @@ stopped and doesn't start again.
 
 **Relay Desk** makes the client's package, one zip with:
 
-- the **runbook PDF** for their package;
+- the **runbook PDF** for the client's package;
 - the **warm-up plan** (Upwork);
 - the SMTP details for each domain;
 - the **delivery message**.
@@ -224,8 +224,8 @@ You do these yourself, on purpose:
 - **Every click on Fiverr and Upwork**: accepting, messaging, uploading, delivering. Both platforms forbid bots on
   accounts.
 - **Talking with the client.**
-- **Anything only the client can do:** asking their hoster for port 25 and reverse DNS, and creating their Cloudflare
-  token.
+- **Anything only the client can do:** asking the client's hoster for port 25 and reverse DNS, and creating the client's
+  Cloudflare token.
 
 ## Your data
 
