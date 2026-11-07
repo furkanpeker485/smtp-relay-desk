@@ -1,0 +1,18 @@
+{
+  "v": 1,
+  "kdf": {
+    "n": 131072,
+    "salt": "She6E9eRUWTu4Hj6QcOzQg==",
+    "rsalt": "HK2402XsllGWHWXLdr0mMQ=="
+  },
+  "pass": "kbmyrzZUFzurb+hVjV2/4ra21KvkKtmfUU5xeXMr5o4TpAtm+s5XTZ0L2DKFhzaQS1zvqM/pvj8H35Zg",
+  "recovery": "N5fnNOiMZDWuIBOujDKbTDDF+KSNUoIj7lc3uVgpNyMsa224CUasFXZYgaM9vHDy3/VapIMpcUBZG5Sv",
+  "devices": {
+    "876af9e96be0": {
+      "name": "Mac (macOS)",
+      "added": "2026-11-07 12:51 UTC",
+      "wrapped": "I3C82fJk+wk1rauNiv6QtV5Xbc1FwH36ddvTXp/jkBm6s0Gq8LONGerlzPnbFVe7owIz7WpY1I3QW5ty"
+    }
+  },
+  "created": "2026-11-07"
+}
