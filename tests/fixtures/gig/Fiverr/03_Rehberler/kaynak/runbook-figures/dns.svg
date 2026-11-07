@@ -2,31 +2,31 @@
 <!--STYLE-->
 <rect class="rbf-relay" x="10" y="10" width="345" height="262" rx="10"/>
 <text class="rbf-h" x="24" y="32">THE RELAY'S OWN RECORDS</text>
-<text class="rbf-s" x="24" y="50">zone {{relay domain}} · added at setup</text>
-<text class="rbf-m" x="24" y="80">A    {{smtp host}}</text>
-<text class="rbf-s" x="58" y="97">→ {{public IP}}: where your apps connect</text>
-<text class="rbf-m" x="24" y="124">TXT  spf.{{smtp host}}</text>
+<text class="rbf-s" x="24" y="50" data-fit="320">zone {{relay domain}} · added at setup</text>
+<text class="rbf-m" x="24" y="80" data-fit="320">A    {{smtp host}}</text>
+<text class="rbf-s" x="58" y="97" data-fit="290">→ {{public IP}}: where your apps connect</text>
+<text class="rbf-m" x="24" y="124" data-fit="320">TXT  spf.{{smtp host}}</text>
 <text class="rbf-s" x="58" y="141">the relay's SPF, included by your domains</text>
-<text class="rbf-m" x="24" y="168">MX   rp.{{smtp host}}</text>
+<text class="rbf-m" x="24" y="168" data-fit="320">MX   rp.{{smtp host}}</text>
 <text class="rbf-s" x="58" y="185">collects bounces (with its A, SPF and DKIM)</text>
-<text class="rbf-m" x="24" y="212">MX   routes.{{smtp host}}</text>
+<text class="rbf-m" x="24" y="212" data-fit="320">MX   routes.{{smtp host}}</text>
 <text class="rbf-s" x="58" y="229">incoming routes</text>
-<text class="rbf-m" x="24" y="256">A    track.{{smtp host}}</text>
+<text class="rbf-m" x="24" y="256" data-fit="320">A    track.{{smtp host}}</text>
 <rect class="rbf-card" x="365" y="10" width="345" height="262" rx="10"/>
 <text class="rbf-h" x="379" y="32">IN EACH SENDING DOMAIN</text>
-<text class="rbf-s" x="379" y="50">for example {{first domain}}</text>
-<text class="rbf-m" x="379" y="80">TXT    {{first domain}}</text>
-<text class="rbf-s" x="420" y="97">SPF: include:spf.{{smtp host}}</text>
+<text class="rbf-s" x="379" y="50" data-fit="320">for example {{first domain}}</text>
+<text class="rbf-m" x="379" y="80" data-fit="320">TXT    {{first domain}}</text>
+<text class="rbf-s" x="420" y="97" data-fit="285">SPF: include:spf.{{smtp host}}</text>
 <text class="rbf-m" x="379" y="124">TXT    postal-…._domainkey</text>
 <text class="rbf-s" x="420" y="141">DKIM: the key that proves the signature</text>
-<text class="rbf-m" x="379" y="168">CNAME  rp.{{first domain}}</text>
-<text class="rbf-s" x="420" y="185">→ rp.{{smtp host}}: bounces come home</text>
-<text class="rbf-m" x="379" y="212">TXT    _dmarc.{{first domain}}</text>
+<text class="rbf-m" x="379" y="168" data-fit="320">CNAME  rp.{{first domain}}</text>
+<text class="rbf-s" x="420" y="185" data-fit="285">→ rp.{{smtp host}}: bounces come home</text>
+<text class="rbf-m" x="379" y="212" data-fit="320">TXT    _dmarc.{{first domain}}</text>
 <text class="rbf-s" x="420" y="229">DMARC: your policy, reports to you</text>
 <text class="rbf-s" x="379" y="258">exact values: the domain's handover file</text>
 <rect class="rbf-card" x="10" y="284" width="700" height="80" rx="10"/>
 <text class="rbf-h" x="24" y="306">AT YOUR HOSTING PROVIDER</text>
-<text class="rbf-m" x="24" y="328">PTR  {{public IP}} → {{smtp host}}</text>
+<text class="rbf-m" x="24" y="328" data-fit="385">PTR  {{public IP}} → {{smtp host}}</text>
 <text class="rbf-s" x="24" y="348">reverse DNS: receivers check that the IP's name matches the relay</text>
 <text class="rbf-b" x="420" y="318">Rules for every domain:</text>
 <text class="rbf-s" x="420" y="336">· one SPF record: merge, never add a second</text>

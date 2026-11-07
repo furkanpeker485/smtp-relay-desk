@@ -11,8 +11,8 @@
 <text class="rbf-s" x="231" y="136" text-anchor="middle">send</text>
 <rect class="rbf-relay" x="265" y="40" width="200" height="210" rx="12"/>
 <text class="rbf-h" x="281" y="62">YOUR RELAY</text>
-<text class="rbf-m rbf-a" x="281" y="84">{{smtp host}}</text>
-<text class="rbf-m" x="281" y="102" style="fill:#6e6a62">{{public IP}}</text>
+<text class="rbf-m rbf-a" x="281" y="84" data-fit="180">{{smtp host}}</text>
+<text class="rbf-m" x="281" y="102" style="fill:#6e6a62" data-fit="180">{{public IP}}</text>
 <text class="rbf-b" x="281" y="132"><tspan class="rbf-g">✓</tspan> checks the login</text>
 <text class="rbf-b" x="281" y="153"><tspan class="rbf-g">✓</tspan> signs every message (DKIM)</text>
 <text class="rbf-b" x="281" y="174"><tspan class="rbf-g">✓</tspan> queues and retries</text>

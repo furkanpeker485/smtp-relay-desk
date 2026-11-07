@@ -3,18 +3,18 @@
 <rect class="rbf-card" x="10" y="64" width="176" height="108" rx="10"/>
 <text class="rbf-h" x="24" y="86">A MESSAGE</text>
 <text class="rbf-s" x="24" y="106">From:</text>
-<text class="rbf-m" x="24" y="124">…@{{first domain}}</text>
+<text class="rbf-m" x="24" y="124" data-fit="155">…@{{first domain}}</text>
 <text class="rbf-s" x="24" y="146">sent through</text>
-<text class="rbf-m" x="24" y="162">{{smtp host}}</text>
+<text class="rbf-m" x="24" y="162" data-fit="155">{{smtp host}}</text>
 <line class="rbf-line" x1="188" y1="118" x2="214" y2="118" marker-end="url(#rbf-arr)"/>
 <g class="rbf-row"><rect class="rbf-ok" x="218" y="12" width="370" height="46" rx="9"/><rect class="rbf-pill" x="230" y="24" width="48" height="22" rx="11"/><text class="rbf-h rbf-w" x="254" y="39" text-anchor="middle">PASS</text>
-<text class="rbf-t" x="290" y="31">SPF</text><text class="rbf-s" x="290" y="48">{{public IP}} may send for {{first domain}}</text></g>
+<text class="rbf-t" x="290" y="31">SPF</text><text class="rbf-s" x="290" y="48" data-fit="290">{{public IP}} may send for {{first domain}}</text></g>
 <rect class="rbf-ok" x="218" y="66" width="370" height="46" rx="9"/><rect class="rbf-pill" x="230" y="78" width="48" height="22" rx="11"/><text class="rbf-h rbf-w" x="254" y="93" text-anchor="middle">PASS</text>
-<text class="rbf-t" x="290" y="85">DKIM</text><text class="rbf-s" x="290" y="102">the signature matches {{first domain}}'s key</text>
+<text class="rbf-t" x="290" y="85">DKIM</text><text class="rbf-s" x="290" y="102" data-fit="290">the signature matches {{first domain}}'s key</text>
 <rect class="rbf-ok" x="218" y="120" width="370" height="46" rx="9"/><rect class="rbf-pill" x="230" y="132" width="48" height="22" rx="11"/><text class="rbf-h rbf-w" x="254" y="147" text-anchor="middle">PASS</text>
 <text class="rbf-t" x="290" y="139">DMARC</text><text class="rbf-s" x="290" y="156">the From: domain lines up with SPF and DKIM</text>
 <rect class="rbf-ok" x="218" y="174" width="370" height="46" rx="9"/><rect class="rbf-pill" x="230" y="186" width="48" height="22" rx="11"/><text class="rbf-h rbf-w" x="254" y="201" text-anchor="middle">MATCH</text>
-<text class="rbf-t" x="290" y="193">Reverse DNS</text><text class="rbf-s" x="290" y="210">{{public IP}} is named {{smtp host}}</text>
+<text class="rbf-t" x="290" y="193">Reverse DNS</text><text class="rbf-s" x="290" y="210" data-fit="290">{{public IP}} is named {{smtp host}}</text>
 <line class="rbf-line" x1="590" y1="118" x2="616" y2="118" marker-end="url(#rbf-arr)"/>
 <rect class="rbf-ok" x="620" y="88" width="90" height="60" rx="10"/>
 <text class="rbf-t rbf-g" x="665" y="123" text-anchor="middle">Inbox</text>

@@ -100,8 +100,28 @@ The panel listens only on `<VPN IP>:443`; nothing is exposed on the public IP. T
 rule needed is VPN subnet → `<VPN IP>` TCP 443 (see §10).
 </VPN>
 
-What you'll use the panel for: **Messages** (delivery log per message, bounces), **Credentials**
-(create/revoke SMTP passwords), **Domains** (DNS status), **Suppressions** (addresses that bounced).
+What you'll use the panel for (the pictures come from a test installation of the same Postal version; yours
+shows your own domains and messages):
+
+**Messages:** every message your applications sent, newest first, with its status (SENT, a bounce, or a retry
+still to come). Click one for its full delivery log: which mail server accepted it, and when.
+
+![Messages: every message and its delivery status](kaynak/runbook-figures/panel-messages.jpg)
+
+**Credentials:** one SMTP login per application. Create a new one, or revoke one that leaked, and the others keep
+sending.
+
+![Credentials: one login per application (the password itself is hidden in this picture)](kaynak/runbook-figures/panel-credentials.jpg)
+
+**Domains:** each sending domain and its DNS checks. SPF, DKIM and Return Path must be green. MX stays grey or red,
+and that's expected: the relay only sends, it doesn't receive mail for the domain.
+
+![Domains: SPF, DKIM and Return Path green for the sending domain](kaynak/runbook-figures/panel-domains.jpg)
+
+**Suppressions:** addresses that bounced for good. The relay stops sending to them, which protects your reputation
+with Gmail and Outlook. Empty is the normal state.
+
+![Suppressions: empty, as it should be](kaynak/runbook-figures/panel-suppressions.jpg)
 
 ## 4. Everyday commands (on the server) [Basic]
 

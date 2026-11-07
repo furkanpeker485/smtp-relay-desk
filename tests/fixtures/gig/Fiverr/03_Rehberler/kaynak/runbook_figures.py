@@ -2,17 +2,18 @@
 
 A runbook line like  ![How your mail travels](kaynak/runbook-figures/mail-flow.svg)  becomes a figure: the SVG with
 {{smtp host}}, {{public IP}}, {{first domain}} and the rest filled from the finished runbook itself, and the alt text
-as its caption. Relay Desk calls inline(); by hand, runbook-pdf.sh runs this file before pandoc:
+as its caption. A .jpg or .png (the panel's screens) is embedded as it is. Relay Desk calls inline(); by hand, runbook-pdf.sh runs this file before pandoc:
 
     python3 runbook_figures.py runbook.md runbook.figures.md
 """
+import base64
 import html
 import re
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent / "runbook-figures"
-FIGURE = re.compile(r"^!\[([^\]]*)\]\((?:[^)\s]*/)?runbook-figures/([a-z0-9-]+)\.svg\)[ \t]*$", re.M)
+FIGURE = re.compile(r"^!\[([^\]]*)\]\((?:[^)\s]*/)?runbook-figures/([a-z0-9-]+)\.(svg|jpg|png)\)[ \t]*$", re.M)
 SLOT = re.compile(r"\{\{([^{}]+)\}\}")
 
 
@@ -50,7 +51,31 @@ def svg(name: str, vals: dict) -> tuple:
     text = (HERE / f"{name}.svg").read_text(encoding="utf-8").replace("<!--STYLE-->", style)
     left = sorted({s for s in SLOT.findall(text) if not vals.get(s)})
     text = SLOT.sub(lambda m: html.escape(vals[m.group(1)]) if vals.get(m.group(1)) else f"&lt;{m.group(1)}&gt;", text)
-    return "".join(line.strip() for line in text.splitlines()), left  # one line: Markdown keeps it a raw HTML block
+    return "".join(line.strip() for line in fit(text).splitlines()), left  # one line: Markdown keeps it a raw HTML block
+
+
+# Average glyph width per text class, in SVG units (the font sizes in _style.svg.part).
+GLYPH = {"rbf-m": 6.95, "rbf-s": 6.2, "rbf-b": 6.5, "rbf-t": 7.7, "rbf-h": 6.4}
+FITTED = re.compile(r'<text([^>]*?)data-fit="(\d+)"([^>]*)>(.*?)</text>', re.S)
+
+
+def fit(text: str) -> str:
+    """A line marked data-fit="W" that would run past W (a long relay name or domain) is squeezed to W."""
+    def squeeze(m):
+        attrs = m.group(1) + m.group(3)
+        cls = re.search(r'class="([^"]+)"', attrs)
+        glyph = max((GLYPH.get(c, 6.5) for c in (cls.group(1).split() if cls else [])), default=6.5)
+        width = len(html.unescape(re.sub(r"<[^>]+>", "", m.group(4)))) * glyph
+        extra = f' textLength="{m.group(2)}" lengthAdjust="spacingAndGlyphs"' if width > int(m.group(2)) else ""
+        return f"<text{m.group(1)}{m.group(3)}{extra}>{m.group(4)}</text>"
+    return FITTED.sub(squeeze, text)
+
+
+def picture(name: str, alt: str) -> str:
+    """A screenshot as an <img> with its bytes inside (the PDF and the HTML carry it, no file next to them)."""
+    kind = "jpeg" if name.endswith(".jpg") else "png"
+    data = base64.b64encode((HERE / name).read_bytes()).decode()
+    return f'<img src="data:image/{kind};base64,{data}" alt="{html.escape(alt)}">'
 
 
 def inline(md: str) -> tuple:
@@ -58,8 +83,11 @@ def inline(md: str) -> tuple:
     vals, left = values(md), set()
 
     def put(m):
-        body, missing = svg(m.group(2), vals)
-        left.update(f"<{s}>" for s in missing)
+        if m.group(3) == "svg":
+            body, missing = svg(m.group(2), vals)
+            left.update(f"<{s}>" for s in missing)
+        else:
+            body = picture(f"{m.group(2)}.{m.group(3)}", m.group(1))
         return f'<figure class="rb-fig">{body}<figcaption>{html.escape(m.group(1))}</figcaption></figure>'
     return FIGURE.sub(put, md), sorted(left)
 
