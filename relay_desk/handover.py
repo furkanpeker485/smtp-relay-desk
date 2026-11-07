@@ -1,5 +1,5 @@
 """Step 4, Hand over: the runbook, warm-up plan and delivery note filled from the order and the server's own report,
-PDFs made with the repo's runbook-pdf.sh, and one zip to upload."""
+PDFs made with Chrome and the runbook's own stylesheet, and one zip to upload."""
 import re
 import textwrap
 import zipfile
@@ -92,8 +92,21 @@ def runbook(order, report: str = "", postal_version: str = "", creds: dict = Non
             t = t.replace(k, str(v))
     # placeholders that stay on purpose: the client's own values in example commands
     keep = {"<date>", "<db file>", "<subnet>", "<name>", "<domain>", "<org>"}
-    left = sorted(set(re.findall(r"<[^<>\n]{1,60}>", t)) - keep)
-    return t, left
+    left = set(re.findall(r"<[^<>\n]{1,60}>", t)) - keep
+    t, fig_left = figures(t)  # after the check above: the diagrams are SVG, full of <tags>
+    return t, sorted(left | set(fig_left))
+
+
+def figures(text: str) -> tuple:
+    """The runbook's diagrams filled with this client's values (the gig repo's runbook_figures.py); a gig checkout
+    without it leaves the text as it is."""
+    if not config.RUNBOOK_FIGURES.exists():
+        return text, []
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("runbook_figures", config.RUNBOOK_FIGURES)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.inline(text)
 
 
 def warmup(order) -> tuple:

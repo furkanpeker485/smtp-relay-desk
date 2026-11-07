@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 246" role="img" aria-label="How the VPN reaches the panel">
+<!--STYLE-->
+<rect class="rbf-card" x="10" y="30" width="232" height="168" rx="10"/>
+<text class="rbf-h" x="24" y="52">YOUR LAPTOP</text>
+<text class="rbf-b" x="24" y="76">1. Connect to your VPN.</text>
+<text class="rbf-b" x="24" y="104">2. Your browser:</text>
+<text class="rbf-m rbf-a" x="34" y="124">https://web-panel.</text>
+<text class="rbf-m rbf-a" x="34" y="142">{{smtp host}}</text>
+<text class="rbf-s" x="34" y="166">log in as</text><text class="rbf-m" x="34" y="182" style="font-size:10.5px">{{admin e-mail}}</text>
+<rect class="rbf-tube" x="244" y="102" width="232" height="44" rx="22"/>
+<g transform="translate(262 112)"><rect x="0" y="9" width="16" height="13" rx="2" fill="#6e6a62"/><path d="M3 9V6a5 5 0 0 1 10 0v3" stroke="#6e6a62" stroke-width="2" fill="none"/></g>
+<text class="rbf-m" x="368" y="129" text-anchor="middle">VPN · HTTPS 443</text>
+<text class="rbf-s" x="360" y="92" text-anchor="middle">from {{VPN CIDR}}</text>
+<rect class="rbf-card" x="478" y="30" width="232" height="168" rx="10"/>
+<text class="rbf-h" x="492" y="52">YOUR RELAY</text>
+<text class="rbf-m rbf-a" x="492" y="72">{{smtp host}}</text>
+<rect class="rbf-relay" x="492" y="88" width="204" height="62" rx="9"/>
+<text class="rbf-t" x="506" y="111">Admin panel</text>
+<text class="rbf-m" x="506" y="131">{{VPN IP}}:443</text>
+<text class="rbf-s" x="492" y="172">public {{public IP}}:</text>
+<text class="rbf-s" x="492" y="188">only 25, 587 and 22 are open</text>
+<text class="rbf-s" x="10" y="224">The panel listens only on the VPN address. The one network rule it needs: {{VPN CIDR}} → {{VPN IP}}, TCP 443.</text>
+</svg>

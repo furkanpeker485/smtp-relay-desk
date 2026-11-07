@@ -12,3 +12,7 @@ table { border-collapse: collapse; width: 100%; margin: 6pt 0; font-size: 10pt; 
 th, td { text-align: left; border-bottom: 1px solid #e2dbce; padding: 5pt 8pt 5pt 0; vertical-align: top; }
 th { font-size: 8.5pt; text-transform: uppercase; letter-spacing: .06em; color: #6e6a62; }
 img { max-width: 100%; }
+figure.rb-fig { margin: 10pt 0 14pt; break-inside: avoid; }
+figure.rb-fig svg { display: block; width: 100%; height: auto; }
+figure.rb-fig figcaption { font-size: 9pt; color: #6e6a62; margin-top: 4pt; }
+h2, h3 { break-after: avoid; }

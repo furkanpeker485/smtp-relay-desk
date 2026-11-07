@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 178" role="img" aria-label="Nightly backups">
+<!--STYLE-->
+<text class="rbf-h" x="10" y="20">ON THE SERVER · /opt/smtp-relay/backups</text>
+<line class="rbf-line" x1="20" y1="70" x2="540" y2="70"/>
+<g fill="#f2a93b"><circle cx="30" cy="70" r="6"/><circle cx="68" cy="70" r="6"/><circle cx="106" cy="70" r="6"/><circle cx="144" cy="70" r="6"/><circle cx="182" cy="70" r="6"/><circle cx="220" cy="70" r="6"/><circle cx="258" cy="70" r="6"/><circle cx="296" cy="70" r="6"/><circle cx="334" cy="70" r="6"/><circle cx="372" cy="70" r="6"/><circle cx="410" cy="70" r="6"/><circle cx="448" cy="70" r="6"/><circle cx="486" cy="70" r="6"/><circle cx="524" cy="70" r="6"/></g>
+<text class="rbf-s" x="20" y="50">14 days ago</text>
+<text class="rbf-s" x="524" y="50" text-anchor="middle">last night</text>
+<text class="rbf-b" x="20" y="100">Every night at 02:30 UTC: the whole database and the configuration. The 14 newest are kept.</text>
+<line class="rbf-line" x1="546" y1="70" x2="584" y2="70" marker-end="url(#rbf-arr)"/>
+<rect class="rbf-card" x="588" y="36" width="122" height="68" rx="10"/>
+<text class="rbf-t" x="600" y="60">Your backup</text>
+<text class="rbf-s" x="600" y="78">copy them off</text>
+<text class="rbf-s" x="600" y="94">the server regularly</text>
+<rect class="rbf-ok" x="10" y="120" width="700" height="50" rx="10"/>
+<text class="rbf-t" x="24" y="141">Restore in one command</text>
+<text class="rbf-s" x="24" y="160">It takes a safety backup of the current state first, then restores and checks everything (§7).</text>
+</svg>

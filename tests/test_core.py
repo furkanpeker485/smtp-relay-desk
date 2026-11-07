@@ -116,6 +116,34 @@ def test_premium_runbook_has_the_vpn_and_network_sections():
     assert left == []
 
 
+def _figures(t):
+    import re
+    return re.findall(r'<figure class="rb-fig">.*?</figure>', t)
+
+
+def test_basic_runbook_draws_the_mail_flow_and_the_tunnel_with_the_clients_values():
+    t, left = handover.runbook(order(tier="basic"), "", "3.3.7", {"kestrel.example": "kestrel-freight/erp"})
+    figs = _figures(t)
+    assert [f.split('aria-label="')[1].split('"')[0] for f in figs] == [
+        "How your mail travels", "How the SSH tunnel reaches the panel"]
+    assert "smtp.kestrel.example" in figs[0] and "203.0.113.10" in figs[0]
+    assert "root@203.0.113.10" in figs[1] and "postmaster@kestrel.example" in figs[1]
+    assert "{{" not in t and "runbook-figures/" not in t and left == []
+
+
+def test_premium_runbook_draws_every_diagram_and_names_any_value_missing():
+    o = order(tier="premium", vpn_ip="10.8.0.1", vpn_cidr="10.8.0.0/24")
+    t, left = handover.runbook(o, "", "3.3.7")
+    figs = _figures(t)
+    assert len(figs) == 6 and all("{{" not in f for f in figs)  # VPN mode: no tunnel picture
+    assert not any("SSH tunnel" in f for f in figs)
+    assert any("10.8.0.0/24" in f and "10.8.0.1:443" in f for f in figs)  # the VPN picture
+    assert any("rp.kestrel.example" in f and "_dmarc.kestrel.example" in f for f in figs)  # DNS, first domain
+    o2 = order(tier="premium", vpn_ip="10.8.0.1")  # no VPN subnet in the order
+    _, left2 = handover.runbook(o2, "", "3.3.7")
+    assert "<VPN CIDR>" in left2
+
+
 def test_fiverr_runbook_points_to_fiverr():
     t, _ = handover.runbook(order(platform="fiverr", tier="basic"), "", "3.3.7")
     assert "message me on Fiverr." in t

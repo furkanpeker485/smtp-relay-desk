@@ -4,7 +4,8 @@ Kullanım: kopyala → <...> alanlarını doldur → etikete göre bölümleri b
   [Basic]    : Basic, Standard ve Premium'da kalır
   [Standard] : Standard ve Premium'da kalır
   [Premium]  : sadece Premium
-Etiketleri ve bu yorumu teslimden önce sil. PDF: pandoc runbook.md -o runbook.pdf
+Etiketleri ve bu yorumu teslimden önce sil. PDF: kaynak/runbook-pdf.sh runbook.md
+Şemalar (![...](kaynak/runbook-figures/*.svg)) PDF'te müşterinin değerleriyle kendiliğinden dolar.
 -->
 
 # SMTP Relay Runbook — <Company>
@@ -16,6 +17,8 @@ Prepared <date> · Server `<smtp host>` · Postal <version> · Mode: <SSH tunnel
 A private, authenticated SMTP relay for your applications. Your systems hand their outgoing
 e-mail to `<smtp host>`; the relay signs it (DKIM) and delivers it to Gmail, Outlook and every
 other mail provider. It does not store mailboxes and does not receive mail for your users.
+
+![How your mail travels: from your applications, through the relay, to every inbox](kaynak/runbook-figures/mail-flow.svg)
 
 | | |
 |---|---|
@@ -51,18 +54,24 @@ The panel is not reachable from the internet; it only listens inside the server.
 through an **SSH tunnel**: one command that carries the panel securely from the server to your
 computer. Nothing needs to be installed. You need the same SSH access you use to log in to the server.
 
+![How the SSH tunnel brings the panel to your computer](kaynak/runbook-figures/tunnel.svg)
+
+This is the command (already filled in for your server):
+
+```
+ssh -L 5000:127.0.0.1:5000 <user>@<public IP>
+```
+
 **Mac or Linux**
+
 1. Open **Terminal**.
-2. Run this command (already filled in for your server):
-   ```
-   ssh -L 5000:127.0.0.1:5000 <user>@<public IP>
-   ```
-   The first time it asks "Are you sure you want to continue connecting?": type `yes`.
+2. Run the command above. The first time it asks "Are you sure you want to continue connecting?": type `yes`.
 3. Leave this window open. In your browser, go to **http://127.0.0.1:5000**.
 
 **Windows 10 / 11**
+
 1. Open **PowerShell** (Start menu → type "PowerShell").
-2. Run the same command as above and leave the window open.
+2. Run the same command and leave the window open.
 3. In your browser, go to **http://127.0.0.1:5000**.
 
 (If you use PuTTY instead: Connection → SSH → Tunnels → Source port `5000`, Destination
@@ -84,6 +93,9 @@ travels inside that encrypted SSH connection; port 5000 is never opened on any f
 <VPN> [Premium]
 Connect to the VPN and open https://web-panel.<smtp host> (standard HTTPS, port 443; no port
 number needed). Login: `<admin e-mail>`.
+
+![How the VPN reaches the panel](kaynak/runbook-figures/vpn.svg)
+
 The panel listens only on `<VPN IP>:443`; nothing is exposed on the public IP. The only network
 rule needed is VPN subnet → `<VPN IP>` TCP 443 (see §10).
 </VPN>
@@ -104,6 +116,8 @@ cd /opt/smtp-relay && sudo docker compose logs -f --tail 50 worker   # live deli
 
 ## 5. DNS records [Standard]
 
+![Which DNS records live where, and what each one does](kaynak/runbook-figures/dns.svg)
+
 Relay records (zone `<relay domain>`, all DNS-only):
 ```
 <paste the "Relay DNS records" block from server-report.md>
@@ -112,6 +126,8 @@ Per sending domain: see each `<domain>_<app>.md`. Rules: one SPF record per doma
 second); keep the DKIM record exactly as given; `rp.<domain>` must stay a CNAME.
 
 ## 6. Deliverability check at delivery [Standard]
+
+![What every receiving server checks before it puts your message in the inbox](kaynak/runbook-figures/checks.svg)
 
 | Domain | SPF | DKIM | DMARC | mail-tester |
 |---|---|---|---|---|
@@ -122,6 +138,8 @@ second); keep the DKIM record exactly as given; `rp.<domain>` must stay a CNAME.
 Recommendation: after 2–4 weeks without problems, tighten DMARC from `p=none` to `p=quarantine`.
 
 ## 7. Backup and restore [Standard]
+
+![Nightly backups: 14 kept on the server, copied off by you](kaynak/runbook-figures/backup.svg)
 
 Nightly at 02:30 UTC: full database dump + configuration, 14 days kept in `/opt/smtp-relay/backups`.
 Copy them off the server regularly (your backup system, or `scp`).
@@ -159,6 +177,8 @@ Ubuntu security updates: `sudo apt update && sudo apt upgrade` monthly, then `su
 
 ## 10. Network team [Premium]
 
+![The only network rules the relay needs](kaynak/runbook-figures/network.svg)
+
 | Rule | Source | Destination | Port |
 |---|---|---|---|
 | Admin panel | `<VPN CIDR>` | `<VPN IP>` | TCP 443 |
@@ -172,6 +192,7 @@ VPN IP change: set `VPN_IP=` in `/opt/smtp-relay/relay.conf`, run `sudo FORCE=1 
 ## 11. Emergency panel access (VPN down) [Premium]
 
 On an admin laptop:
+
 1. Add `127.0.0.1 web-panel.<smtp host>` to the hosts file (`/etc/hosts`, or
    `C:\Windows\System32\drivers\etc\hosts`).
 2. `ssh -L 8443:<VPN IP>:443 <user>@<public IP>`

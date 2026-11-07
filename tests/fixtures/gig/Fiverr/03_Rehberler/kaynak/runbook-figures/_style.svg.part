@@ -1,0 +1,16 @@
+<defs><style>
+.rbf-t{font:600 14px Geist,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;fill:#1d1f23}
+.rbf-h{font:700 10px Geist,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;fill:#6e6a62;letter-spacing:.08em}
+.rbf-s{font:400 12px Geist,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;fill:#6e6a62}
+.rbf-b{font:400 12.5px Geist,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;fill:#1d1f23}
+.rbf-m{font:500 11.5px "Geist Mono",ui-monospace,Menlo,Consolas,monospace;fill:#1d1f23}
+.rbf-a{fill:#b5650a}.rbf-g{fill:#2f8f5b}.rbf-w{fill:#fff}
+.rbf-card{fill:#faf8f4;stroke:#e2dbce;stroke-width:1.2}
+.rbf-relay{fill:#fff6e6;stroke:#f2a93b;stroke-width:1.6}
+.rbf-ok{fill:#edf7f1;stroke:#9fd3b4;stroke-width:1.2}
+.rbf-pill{fill:#2f8f5b}
+.rbf-tube{fill:#f1ece2;stroke:#b9b2a5;stroke-width:1.2}
+.rbf-line{stroke:#6e6a62;stroke-width:1.6;fill:none}
+.rbf-dash{stroke:#b9b2a5;stroke-width:1.2;stroke-dasharray:4 4;fill:none}
+</style>
+<marker id="rbf-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6e6a62"/></marker></defs>

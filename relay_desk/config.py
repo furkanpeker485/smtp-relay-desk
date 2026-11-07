@@ -35,6 +35,7 @@ TOOL = FIVERR / "02_Teslimat_Kitleri" / "smtp-relay-cli" / "smtp-relay"
 MESSAGES = FIVERR / "03_Rehberler" / "Musteri_Mesajlari.md"
 RUNBOOK = FIVERR / "03_Rehberler" / "Runbook_Sablonu.md"
 RUNBOOK_CSS = FIVERR / "03_Rehberler" / "kaynak" / "runbook.css"
+RUNBOOK_FIGURES = FIVERR / "03_Rehberler" / "kaynak" / "runbook_figures.py"  # the diagrams, filled per client
 FIVERR_OFFER = FIVERR / "ozel_teklif_bakim.md"
 UPWORK_OFFER = UPWORK / "ozel_teklif_bakim.md"
 MATRIX = UPWORK / "hosting_port25_matrisi.md"

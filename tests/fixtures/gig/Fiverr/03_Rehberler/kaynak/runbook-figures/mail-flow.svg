@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 330" role="img" aria-label="How your mail travels">
+<!--STYLE-->
+<rect class="rbf-card" x="10" y="70" width="190" height="150" rx="10"/>
+<text class="rbf-h" x="24" y="92">YOUR SIDE</text>
+<text class="rbf-t" x="24" y="112">Your applications</text>
+<text class="rbf-s" x="24" y="132">website, ERP, CRM, scripts</text>
+<text class="rbf-m" x="24" y="164">port 587 · STARTTLS</text>
+<text class="rbf-m" x="24" y="184">one login per app</text>
+<text class="rbf-s" x="24" y="206">(username + password)</text>
+<line class="rbf-line" x1="202" y1="145" x2="261" y2="145" marker-end="url(#rbf-arr)"/>
+<text class="rbf-s" x="231" y="136" text-anchor="middle">send</text>
+<rect class="rbf-relay" x="265" y="40" width="200" height="210" rx="12"/>
+<text class="rbf-h" x="281" y="62">YOUR RELAY</text>
+<text class="rbf-m rbf-a" x="281" y="84">{{smtp host}}</text>
+<text class="rbf-m" x="281" y="102" style="fill:#6e6a62">{{public IP}}</text>
+<text class="rbf-b" x="281" y="132"><tspan class="rbf-g">✓</tspan> checks the login</text>
+<text class="rbf-b" x="281" y="153"><tspan class="rbf-g">✓</tspan> signs every message (DKIM)</text>
+<text class="rbf-b" x="281" y="174"><tspan class="rbf-g">✓</tspan> queues and retries</text>
+<text class="rbf-b" x="281" y="195"><tspan class="rbf-g">✓</tspan> logs each delivery</text>
+<text class="rbf-b" x="281" y="216"><tspan class="rbf-g">✓</tspan> backs up every night</text>
+<line class="rbf-line" x1="467" y1="145" x2="526" y2="145" marker-end="url(#rbf-arr)"/>
+<text class="rbf-s" x="496" y="136" text-anchor="middle">port 25</text>
+<rect class="rbf-card" x="530" y="70" width="180" height="150" rx="10"/>
+<text class="rbf-h" x="544" y="92">THE WORLD</text>
+<text class="rbf-t" x="544" y="112">Recipients' servers</text>
+<text class="rbf-s" x="544" y="132">Gmail, Outlook, Yahoo,</text>
+<text class="rbf-s" x="544" y="150">company mail servers</text>
+<text class="rbf-b" x="544" y="184"><tspan class="rbf-g">→</tspan> the inbox</text>
+<line class="rbf-dash" x1="620" y1="222" x2="620" y2="268"/>
+<rect class="rbf-card" x="10" y="270" width="700" height="52" rx="10" style="stroke-dasharray:4 4"/>
+<text class="rbf-t" x="24" y="292">Before accepting, receivers look up your DNS</text>
+<text class="rbf-s" x="24" y="311">SPF: may this server send for you? · DKIM: is the signature yours? · DMARC: your policy · reverse DNS: who is this IP?</text>
+</svg>

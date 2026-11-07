@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 262" role="img" aria-label="How the SSH tunnel reaches the panel">
+<!--STYLE-->
+<rect class="rbf-card" x="10" y="30" width="232" height="192" rx="10"/>
+<text class="rbf-h" x="24" y="52">YOUR COMPUTER</text>
+<text class="rbf-b" x="24" y="76">1. Terminal or PowerShell:</text>
+<text class="rbf-m" x="34" y="96">ssh -L 5000:127.0.0.1:5000</text>
+<text class="rbf-m" x="34" y="114">{{user}}@{{public IP}}</text>
+<text class="rbf-s" x="34" y="132">leave the window open</text>
+<text class="rbf-b" x="24" y="160">2. Your browser:</text>
+<text class="rbf-m rbf-a" x="34" y="180">http://127.0.0.1:5000</text>
+<text class="rbf-s" x="34" y="196">log in as</text><text class="rbf-m" x="34" y="210" style="font-size:10.5px">{{admin e-mail}}</text>
+<rect class="rbf-tube" x="244" y="102" width="232" height="44" rx="22"/>
+<g transform="translate(262 112)"><rect x="0" y="9" width="16" height="13" rx="2" fill="#6e6a62"/><path d="M3 9V6a5 5 0 0 1 10 0v3" stroke="#6e6a62" stroke-width="2" fill="none"/></g>
+<text class="rbf-m" x="368" y="129" text-anchor="middle">SSH · port 22 · encrypted</text>
+<text class="rbf-s" x="360" y="92" text-anchor="middle">across the internet and every firewall</text>
+<rect class="rbf-card" x="478" y="30" width="232" height="184" rx="10"/>
+<text class="rbf-h" x="492" y="52">YOUR RELAY</text>
+<text class="rbf-m rbf-a" x="492" y="72">{{smtp host}}</text>
+<rect class="rbf-relay" x="492" y="96" width="204" height="78" rx="9"/>
+<text class="rbf-t" x="506" y="120">Admin panel</text>
+<text class="rbf-m" x="506" y="140">127.0.0.1:5000</text>
+<text class="rbf-s" x="506" y="160">inside the server only</text>
+<text class="rbf-s" x="492" y="200">not reachable from the internet</text>
+<text class="rbf-s" x="10" y="240">Only SSH (22) has to reach the server. Port 5000 is never opened on a firewall: it travels inside the SSH connection.</text>
+<text class="rbf-s" x="10" y="256">Close the terminal window and the panel is unreachable again.</text>
+</svg>
