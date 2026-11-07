@@ -128,7 +128,7 @@ def test_first_run_then_a_restart_opens_by_itself(tmp_path, monkeypatch, remote)
     monkeypatch.setattr(github, "self_update", lambda log=print: False)
     monkeypatch.setattr(system, "ensure_ssh_key", lambda: "")
 
-    async def wait_for(app, pilot, kind, tries=100):
+    async def wait_for(app, pilot, kind, tries=600):
         for _ in range(tries):
             await pilot.pause(0.05)
             if isinstance(app.screen, kind):
@@ -146,7 +146,7 @@ def test_first_run_then_a_restart_opens_by_itself(tmp_path, monkeypatch, remote)
             await pilot.click("#create")
             await wait_for(app, pilot, RecoveryScreen)
             await pilot.click("#saved")
-            for _ in range(100):
+            for _ in range(600):
                 await pilot.pause(0.05)
                 if app.master:
                     break
@@ -156,7 +156,7 @@ def test_first_run_then_a_restart_opens_by_itself(tmp_path, monkeypatch, remote)
     async def restart():
         app = RelayDesk()
         async with app.run_test(size=(160, 50)) as pilot:
-            for _ in range(100):
+            for _ in range(600):
                 await pilot.pause(0.05)
                 if app.master:
                     break

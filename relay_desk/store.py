@@ -153,7 +153,7 @@ class Order:
         p = self.path("log.txt")
         if not p.exists():
             p.touch(mode=0o600)
-        with p.open("a") as f:
+        with p.open("a", encoding="utf-8") as f:
             f.write(line.rstrip("\n") + "\n")
 
 
