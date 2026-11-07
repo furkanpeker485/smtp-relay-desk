@@ -1,0 +1,1018 @@
+#!/usr/bin/env bash
+# smtp-relay — turnkey Postal v3 SMTP relay deployment for Ubuntu 24.04
+#
+# Implements the "SMTP Relay — Comprehensive Deployment Guide (Rev. 3.6)" end to end:
+# pre-flight checks, host hardening, configuration, Cloudflare DNS records, dual/single
+# wildcard TLS via DNS-01, first boot, verification, sender-domain onboarding, backups.
+#
+# Two panel modes:
+#   tunnel  Postal panel on 127.0.0.1:5000 only, reached through an SSH tunnel (no VPN needed)
+#   vpn     Postal panel behind Caddy on the VPN IP, port 443, *.smtp.<zone> certificate
+#
+# Usage:
+#   sudo ./smtp-relay                 interactive menu
+#   sudo ./smtp-relay deploy          full deployment (asks for missing answers)
+#   sudo ./smtp-relay onboard         add a customer sender domain + SMTP credential
+#   sudo ./smtp-relay verify | status | report | backup | restore [file] | renew-test | upgrade
+#   sudo ./smtp-relay help
+#   (after the first deploy the tool is also installed as: sudo smtp-relay …)
+#
+# Answers are saved in /opt/smtp-relay/relay.conf (root only); every step is safe to re-run.
+
+set -Eeuo pipefail
+
+VERSION="1.2.1"
+BASE="/opt/smtp-relay"
+CONF="$BASE/relay.conf"
+STATE="$BASE/.state"
+HANDOFF="$BASE/handoff"
+LOG="/var/log/smtp-relay-cli.log"
+DEFAULT_POSTAL_VERSION="3.3.7"
+DEFAULT_CERTBOT_TAG="latest"
+ASSUME_YES="${ASSUME_YES:-0}"
+ALLOW_EMULATION="${ALLOW_EMULATION:-0}"   # lab only: run amd64 images on ARM via QEMU
+FORCE="${FORCE:-0}"
+
+# ----------------------------------------------------------------------------- ui
+
+if [[ -t 1 ]]; then
+  C_B=$'\e[1m'; C_DIM=$'\e[2m'; C_R=$'\e[31m'; C_G=$'\e[32m'; C_Y=$'\e[33m'; C_C=$'\e[36m'; C_0=$'\e[0m'
+else
+  C_B=""; C_DIM=""; C_R=""; C_G=""; C_Y=""; C_C=""; C_0=""
+fi
+
+log()   { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" >>"$LOG" 2>/dev/null || true; }
+say()   { printf '%s\n' "$*"; log "$*"; }
+head1() { printf '\n%s━━ %s ━━%s\n' "$C_B$C_C" "$*" "$C_0"; log "== $*"; }
+ok()    { printf '  %s✓%s %s\n' "$C_G" "$C_0" "$*"; log "ok: $*"; }
+info()  { printf '  %s·%s %s\n' "$C_DIM" "$C_0" "$*"; log "info: $*"; }
+warn()  { printf '  %s!%s %s\n' "$C_Y" "$C_0" "$*"; log "warn: $*"; }
+fail()  { printf '  %s✗%s %s\n' "$C_R" "$C_0" "$*" >&2; log "FAIL: $*"; }
+die()   { fail "$*"; exit 1; }
+
+trap 'rc=$?; [[ $BASH_SUBSHELL -eq 0 ]] && fail "Unexpected error on line $LINENO (exit $rc). Details: $LOG"' ERR
+
+ask() { # ask VAR "Question" "default"
+  local __var="$1" __q="$2" __def="${3:-}" __ans
+  if [[ -n "${!__var:-}" ]]; then return 0; fi
+  if [[ "$ASSUME_YES" == 1 && -n "$__def" ]]; then printf -v "$__var" '%s' "$__def"; return 0; fi
+  [[ -t 0 ]] || die "Missing value for $__var and no terminal to ask. Set it in $CONF or the environment."
+  while :; do
+    if [[ -n "$__def" ]]; then read -r -p "  $__q [$__def]: " __ans; __ans="${__ans:-$__def}"
+    else read -r -p "  $__q: " __ans; fi
+    [[ -n "$__ans" ]] && break
+  done
+  printf -v "$__var" '%s' "$__ans"
+}
+
+ask_secret() { # ask_secret VAR "Question" (empty input allowed only if ALLOW_EMPTY=1)
+  local __var="$1" __q="$2" __ans
+  if [[ -n "${!__var:-}" ]]; then return 0; fi
+  [[ -t 0 ]] || die "Missing secret $__var and no terminal to ask."
+  while :; do read -r -s -p "  $__q: " __ans; echo; [[ -n "$__ans" || "${ALLOW_EMPTY:-0}" == 1 ]] && break; done
+  printf -v "$__var" '%s' "$__ans"
+}
+
+confirm() { # confirm "Question" -> 0 yes
+  [[ "$ASSUME_YES" == 1 ]] && return 0
+  [[ -t 0 ]] || return 1
+  local a; read -r -p "  $1 [y/N]: " a; [[ "$a" =~ ^[Yy] ]]
+}
+
+pause_for() { # print a block the operator must forward, then wait
+  printf '\n%s┌─ ACTION OUTSIDE THE SERVER ─────────────────────────────%s\n' "$C_Y" "$C_0"
+  printf '%s\n' "$1" | sed 's/^/│ /'
+  printf '%s└──────────────────────────────────────────────────────────%s\n' "$C_Y" "$C_0"
+}
+
+# ------------------------------------------------------------------------- config
+
+CONF_KEYS=(MODE ZONE SMTP_HOST PUBLIC_IP VPN_IP VPN_CIDR SSH_ALLOW CF_API_TOKEN LE_EMAIL
+           ADMIN_EMAIL ADMIN_PASSWORD POSTAL_VERSION CERTBOT_TAG TLS_MODE MANAGE_DNS)
+
+load_conf() { if [[ -f "$CONF" ]]; then # shellcheck disable=SC1090
+  . "$CONF"; fi; }
+
+save_conf() {
+  install -d -m 700 "$BASE"
+  local tmp; tmp="$(mktemp)"; chmod 600 "$tmp"
+  { echo "# smtp-relay answers — written by smtp-relay $VERSION. Root only."
+    for k in "${CONF_KEYS[@]}"; do printf '%s=%q\n' "$k" "${!k:-}"; done; } >"$tmp"
+  mv "$tmp" "$CONF"; chmod 600 "$CONF"
+}
+
+derived() {
+  PANEL_HOST="web-panel.${SMTP_HOST}"
+  SPF_HOST="spf.${SMTP_HOST}"
+  RP_HOST="rp.${SMTP_HOST}"
+  ROUTES_HOST="routes.${SMTP_HOST}"
+  TRACK_HOST="track.${SMTP_HOST}"
+  DKIM_HOST="smtp._domainkey.${RP_HOST}"
+  # Postal (Rails) answers 403 unless the Host header is its web_hostname
+  if [[ "${MODE:-}" == vpn ]]; then WEB_HOST_HDR="$PANEL_HOST"; else WEB_HOST_HDR="127.0.0.1:5000"; fi
+}
+
+done_mark() { install -d -m 700 "$STATE"; date -u +%FT%TZ >"$STATE/$1"; }
+is_done()   { [[ "$FORCE" != 1 && -f "$STATE/$1" ]]; }
+
+collect_answers() {
+  head1 "Deployment answers"
+  load_conf
+  if [[ -z "${MODE:-}" ]]; then
+    echo "  Panel access mode:"
+    echo "    1) tunnel — panel only on the server, reached via SSH tunnel (no VPN needed)"
+    echo "    2) vpn    — panel at https://web-panel.<smtp-host> on the VPN IP, port 443"
+    local m; ask m "Choose 1 or 2" "1"; [[ "$m" == 2 || "$m" == vpn ]] && MODE=vpn || MODE=tunnel
+  fi
+  ask ZONE "Cloudflare zone (the company domain, e.g. example.com)"
+  ZONE="${ZONE,,}"
+  # The relay is always smtp.<zone>: the certificate is *.<zone>, which covers one label only, so a deeper name
+  # (smtp.mail.<zone>) would fail every client that checks the certificate on 587.
+  [[ -z "${SMTP_HOST:-}" || "${SMTP_HOST,,}" == "smtp.${ZONE}" ]] \
+    || die "The SMTP hostname is always smtp.${ZONE} (got ${SMTP_HOST}). Remove SMTP_HOST from $CONF or the environment."
+  SMTP_HOST="smtp.${ZONE}"; ok "SMTP relay hostname: ${SMTP_HOST}"
+  local detected; detected="$(curl -4 -s --max-time 8 https://ifconfig.me || true)"
+  ask PUBLIC_IP "Public IPv4 of this server" "$detected"
+  if [[ "$MODE" == vpn ]]; then
+    ask VPN_IP "Private VPN IP on this server (Caddy binds here)"
+    ask VPN_CIDR "VPN subnet allowed to reach the panel" "${VPN_IP%.*}.0/24"
+  fi
+  ask SSH_ALLOW "Who may reach SSH (CIDR, or 'any')" "any"
+  : "${TLS_MODE:=letsencrypt}"
+  if [[ "$TLS_MODE" == letsencrypt ]]; then
+    ALLOW_EMPTY=0 ask_secret CF_API_TOKEN "Cloudflare API token (Zone.DNS:Edit on $ZONE)"
+    ask LE_EMAIL "E-mail for Let's Encrypt notices" "postmaster@${ZONE}"
+  fi
+  : "${MANAGE_DNS:=yes}"
+  ask ADMIN_EMAIL "Postal admin e-mail (panel login)" "postmaster@${ZONE}"
+  if [[ -z "${ADMIN_PASSWORD:-}" ]]; then ADMIN_PASSWORD="$(openssl rand -base64 18 | tr -d '/+=' | cut -c1-20)"; info "Generated a panel password (shown in the final report)."; fi
+  : "${POSTAL_VERSION:=}" "${CERTBOT_TAG:=}"
+  save_conf; derived
+  ok "Answers saved to $CONF (mode: $MODE)"
+}
+
+# --------------------------------------------------------------------- cloudflare
+
+cf() { # cf METHOD PATH [JSON]
+  local method="$1" path="$2" body="${3:-}"
+  local args=(-sS --max-time 30 -X "$method" -H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json")
+  [[ -n "$body" ]] && args+=(--data "$body")
+  curl "${args[@]}" "https://api.cloudflare.com/client/v4$path"
+}
+
+cf_ok() { jq -e '.success == true' >/dev/null 2>&1; }
+
+cf_zone_id() { # cf_zone_id NAME -> id or empty
+  cf GET "/zones?name=$1" | jq -r '.result[0].id // empty'
+}
+
+cf_upsert() { # cf_upsert ZONE_ID TYPE NAME CONTENT [PRIORITY] [MATCH_PREFIX]
+  local zid="$1" type="$2" name="$3" content="$4" prio="${5:-}" match="${6:-}" recs id body cur
+  recs="$(cf GET "/zones/$zid/dns_records?type=$type&name=$name&per_page=100")"
+  if [[ -n "$match" ]]; then
+    id="$(jq -r --arg m "$match" '[.result[] | select(.content | ltrimstr("\"") | startswith($m))][0].id // empty' <<<"$recs")"
+    cur="$(jq -r --arg m "$match" '[.result[] | select(.content | ltrimstr("\"") | startswith($m))][0].content // empty' <<<"$recs")"
+  else
+    id="$(jq -r '.result[0].id // empty' <<<"$recs")"
+    cur="$(jq -r '.result[0].content // empty' <<<"$recs")"
+  fi
+  body="$(jq -nc --arg t "$type" --arg n "$name" --arg c "$content" --arg p "$prio" \
+    '{type:$t,name:$n,content:$c,ttl:1,proxied:false} + (if $p != "" then {priority:($p|tonumber)} else {} end)
+     | if ($t == "TXT" or $t == "MX") then del(.proxied) else . end')"
+  if [[ -z "$id" ]]; then
+    cf POST "/zones/$zid/dns_records" "$body" | cf_ok && ok "DNS $type $name created" || { fail "DNS $type $name could not be created"; return 1; }
+  elif [[ "${cur//\"/}" == "$content" ]]; then
+    ok "DNS $type $name already correct"
+  else
+    warn "DNS $type $name exists with a different value: $cur"
+    if confirm "Replace it with: $content ?"; then
+      cf PUT "/zones/$zid/dns_records/$id" "$body" | cf_ok && ok "DNS $type $name updated" || { fail "DNS $type $name update failed"; return 1; }
+    else warn "Left unchanged — fix manually if needed."; fi
+  fi
+}
+
+# ------------------------------------------------------------------------ helpers
+
+compose() { (cd "$BASE" && docker compose "$@"); }
+
+wait_for() { # wait_for SECONDS "description" command...
+  local secs="$1" what="$2"; shift 2
+  local end=$((SECONDS + secs))
+  while ((SECONDS < end)); do "$@" >/dev/null 2>&1 && { ok "$what"; return 0; }; sleep 3; done
+  fail "Timed out after ${secs}s: $what"; return 1
+}
+
+dig1() { dig +short "$@" @1.1.1.1 2>/dev/null | sed 's/\.$//' ; }
+
+resolve_versions() {
+  if [[ -z "${POSTAL_VERSION:-}" ]]; then
+    POSTAL_VERSION="$(curl -s --max-time 10 https://api.github.com/repos/postalserver/postal/releases/latest | jq -r '.tag_name // empty' | sed 's/^v//')"
+    [[ "$POSTAL_VERSION" =~ ^3\.[0-9]+\.[0-9]+$ ]] || POSTAL_VERSION="$DEFAULT_POSTAL_VERSION"
+    info "Postal version pinned to $POSTAL_VERSION"
+  fi
+  if [[ -z "${CERTBOT_TAG:-}" ]]; then
+    CERTBOT_TAG="$(curl -s --max-time 10 'https://hub.docker.com/v2/repositories/certbot/dns-cloudflare/tags?page_size=50&ordering=last_updated' \
+      | jq -r '[.results[].name | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))] | sort_by(ltrimstr("v") | split(".") | map(tonumber)) | last // empty')"
+    [[ -n "$CERTBOT_TAG" ]] || { CERTBOT_TAG="$DEFAULT_CERTBOT_TAG"; warn "Could not resolve a certbot release tag; using '$CERTBOT_TAG'."; }
+    info "Certbot image pinned to $CERTBOT_TAG"
+  fi
+  save_conf
+}
+
+# ========================================================================== steps
+
+step_preflight() {
+  head1 "1/8 Pre-flight checks"
+  [[ $EUID -eq 0 ]] || die "Run as root (sudo)."
+  . /etc/os-release
+  [[ "${ID:-}" == ubuntu && "${VERSION_ID:-}" == "24.04" ]] && ok "Ubuntu 24.04" || die "Ubuntu 24.04 required (found ${PRETTY_NAME:-unknown})."
+  if [[ "$(uname -m)" == x86_64 ]]; then ok "Architecture x86_64"
+  elif [[ "$ALLOW_EMULATION" == 1 ]]; then warn "Architecture $(uname -m): amd64 emulation (lab use only, slow)"
+  else die "Postal publishes x86_64 (amd64) images only; this server is $(uname -m). Use an x86_64 VPS/VM."; fi
+  local cpu mem disk
+  cpu="$(nproc)"; mem="$(awk '/MemTotal/ {printf "%d", $2/1024/1024+0.5}' /proc/meminfo)"; disk="$(df -BG --output=avail / | tail -1 | tr -dc 0-9)"
+  ((cpu >= 2)) && ok "CPU: $cpu vCPU" || warn "CPU: $cpu vCPU (minimum 2)"
+  ((mem >= 4)) && ok "RAM: ${mem} GB" || warn "RAM: ${mem} GB (minimum 4)"
+  ((disk >= 20)) && ok "Free disk: ${disk} GB" || warn "Free disk: ${disk} GB (25 GB recommended)"
+  command -v nc >/dev/null || apt-get install -y -qq netcat-openbsd >/dev/null
+  command -v jq >/dev/null || apt-get install -y -qq jq >/dev/null
+  command -v dig >/dev/null || apt-get install -y -qq dnsutils >/dev/null
+
+  if nc -vz -w 6 gmail-smtp-in.l.google.com 25 >/dev/null 2>&1; then ok "Outbound TCP 25 is open"
+  else
+    fail "Outbound TCP 25 is blocked — the relay cannot deliver mail."
+    pause_for "Send this to the customer (for their hosting provider):
+\"Please remove the outbound TCP port 25 restriction for server IP ${PUBLIC_IP}.
+It runs an authenticated SMTP relay for our own domain (${ZONE}).\"
+Then run: sudo smtp-relay deploy"
+    if [[ "$TLS_MODE" == selfsigned || "${SKIP_PORT25:-0}" == 1 ]]; then warn "Test mode: continuing anyway (mail will queue until port 25 opens)."; else exit 2; fi
+  fi
+
+  local egress; egress="$(curl -4 -s --max-time 8 https://ifconfig.me || true)"
+  if [[ "$egress" == "$PUBLIC_IP" ]]; then ok "Egress IP matches $PUBLIC_IP"; else warn "Egress IP is '${egress:-unknown}', answer was $PUBLIC_IP (NAT?). PTR/SPF must use the egress IP."; fi
+
+  if [[ "$MODE" == vpn ]]; then
+    ip -4 addr | grep -q "inet ${VPN_IP}/" && ok "VPN IP $VPN_IP is present on this host" || die "VPN IP $VPN_IP is not configured on any interface."
+  fi
+
+  if [[ "$TLS_MODE" == letsencrypt ]]; then
+    cf GET /user/tokens/verify | jq -e '.result.status == "active"' >/dev/null && ok "Cloudflare token is active" || die "Cloudflare token is invalid or expired."
+    ZONE_ID="$(cf_zone_id "$ZONE")"
+    [[ -n "$ZONE_ID" ]] && ok "Cloudflare zone $ZONE found" || die "Token cannot see zone $ZONE (needs Zone:Read + DNS:Edit on it)."
+    cf GET "/zones/$ZONE_ID/dns_records?per_page=1" | cf_ok && ok "Token can read DNS records" || die "Token lacks DNS permission on $ZONE."
+  fi
+  done_mark preflight
+}
+
+step_host() {
+  head1 "2/8 Host preparation"
+  if is_done host; then ok "Already done (FORCE=1 to redo)"; return; fi
+  export DEBIAN_FRONTEND=noninteractive
+  info "Updating packages (a few minutes)…"
+  export NEEDRESTART_MODE=a NEEDRESTART_SUSPEND=1
+  { apt-get update -qq && apt-get -y -qq -o Dpkg::Options::=--force-confold upgrade
+    apt-get -y -qq install curl ca-certificates dnsutils openssl netcat-openbsd swaks jq ufw cron; } >>"$LOG" 2>&1
+  ok "Packages installed"
+  timedatectl set-timezone UTC && ok "Timezone UTC"
+  hostnamectl set-hostname "$SMTP_HOST"
+  sed -i "/[[:space:]]${SMTP_HOST//./\\.}\([[:space:]]\|$\)/d" /etc/hosts
+  echo "$PUBLIC_IP $SMTP_HOST ${SMTP_HOST%%.*}" >>/etc/hosts
+  [[ "$(hostname -f 2>/dev/null)" == "$SMTP_HOST" ]] && ok "Hostname $SMTP_HOST" || warn "hostname -f returns $(hostname -f 2>/dev/null)"
+
+
+  ufw default deny incoming >/dev/null; ufw default allow outgoing >/dev/null
+  if [[ "$SSH_ALLOW" == any ]]; then ufw allow 22/tcp comment 'SSH' >/dev/null
+  else ufw allow from "$SSH_ALLOW" to any port 22 proto tcp comment 'SSH' >/dev/null; fi
+  ufw allow 25/tcp comment 'SMTP relay' >/dev/null
+  ufw allow 587/tcp comment 'SMTP submission' >/dev/null
+  [[ "$MODE" == vpn ]] && ufw allow from "$VPN_CIDR" to any port 443 proto tcp comment 'Postal panel (VPN)' >/dev/null
+  ufw delete allow 80/tcp >/dev/null 2>&1 || true
+  # One IPv4 for everything: Postal tries a recipient's IPv6 addresses first, and Gmail refuses IPv6 mail without its own
+  # PTR/AAAA (550-5.7.1). Outbound IPv6 to port 25 is refused at once, so Postal moves on and delivers from PUBLIC_IP,
+  # the address the A, SPF, and rDNS records name. A firewall rule survives reboots; the server's IPv6 is untouched.
+  ufw reject out to ::/0 port 25 proto tcp comment 'Mail leaves over IPv4 only' >/dev/null
+  ufw --force enable >/dev/null && ok "Firewall: 22, 25, 587$([[ $MODE == vpn ]] && echo ", 443 from $VPN_CIDR"); port 80 closed; mail out over IPv4 only"
+
+  if ! command -v docker >/dev/null; then
+    info "Installing Docker…"; curl -fsSL https://get.docker.com | sh >/dev/null 2>&1
+  fi
+  systemctl enable --now docker >/dev/null 2>&1
+  if [[ "$(uname -m)" != x86_64 && "$ALLOW_EMULATION" == 1 ]]; then
+    docker run --privileged --rm tonistiigi/binfmt --install amd64 >>"$LOG" 2>&1 && ok "amd64 emulation installed (lab)"
+  fi
+  docker compose version >/dev/null && ok "Docker $(docker --version | awk '{print $3}' | tr -d ,) + Compose"
+  install -d -m 755 "$BASE/config" "$BASE/certbot/etc" "$BASE/certbot/hooks"
+  install -d -m 700 "$HANDOFF" "$BASE/backups"
+  done_mark host
+}
+
+write_compose() {
+  local caddy="" certbot=""
+  if [[ "$MODE" == vpn ]]; then caddy="
+  caddy:
+    build: .
+    image: caddy-cloudflare:local
+    pull_policy: build
+    container_name: postal-caddy
+    network_mode: host
+    restart: always
+    environment:
+      CF_API_TOKEN: \${CF_API_TOKEN}
+    volumes:
+      - ./config/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+"; fi
+  if [[ "$TLS_MODE" == letsencrypt ]]; then certbot="
+  certbot:
+    image: certbot/dns-cloudflare:${CERTBOT_TAG}
+    container_name: postal-certbot
+    restart: always
+    volumes:
+      - ./certbot/etc:/etc/letsencrypt
+      - ./certbot/cloudflare.ini:/etc/cloudflare.ini:ro
+      - ./certbot/hooks:/hooks:ro
+      - ./config:/config
+      - /var/run/docker.sock:/var/run/docker.sock
+    entrypoint: >
+      sh -c \"apk add --no-cache docker-cli >/dev/null;
+      certbot certonly --dns-cloudflare
+      --dns-cloudflare-credentials /etc/cloudflare.ini
+      --dns-cloudflare-propagation-seconds 30
+      -d '*.${ZONE}' --email '${LE_EMAIL}'
+      --agree-tos --no-eff-email --non-interactive --keep-until-expiring
+      --deploy-hook /hooks/deploy-smtp-cert.sh;
+      trap exit TERM;
+      while :; do certbot renew --quiet; sleep 12h & wait; done\"
+"; fi
+  cat >"$BASE/docker-compose.yml" <<EOF
+# SMTP Relay (Postal v3) — written by smtp-relay $VERSION (mode: $MODE). Edits are overwritten on re-run.
+x-postal: &postal
+  image: ghcr.io/postalserver/postal:${POSTAL_VERSION}
+  platform: linux/amd64
+  network_mode: host
+  restart: always
+  environment:
+    LANG: C.UTF-8
+    LC_ALL: C.UTF-8
+  volumes:
+    - ./config:/config
+
+services:
+  mariadb:
+    image: mariadb:11.4
+    container_name: postal-mariadb
+    network_mode: host
+    command: --bind-address=127.0.0.1
+    restart: always
+    environment:
+      MARIADB_DATABASE: postal
+      MARIADB_ROOT_PASSWORD: \${DB_ROOT_PASSWORD}
+    volumes:
+      - mariadb-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  web:
+    <<: *postal
+    container_name: postal-web
+    command: postal web-server
+
+  smtp:
+    <<: *postal
+    container_name: postal-smtp
+    command: postal smtp-server
+    cap_add: [NET_BIND_SERVICE]
+
+  smtp-587:
+    <<: *postal
+    container_name: postal-smtp-587
+    command: postal smtp-server
+    cap_add: [NET_BIND_SERVICE]
+    environment:
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+      PORT: "587"
+      HEALTH_SERVER_PORT: "9092"
+
+  worker:
+    <<: *postal
+    container_name: postal-worker
+    command: postal worker
+${caddy}${certbot}
+volumes:
+  mariadb-data:
+$([[ "$MODE" == vpn ]] && echo "  caddy-data:")
+EOF
+}
+
+step_config() {
+  head1 "3/8 Configuration files"
+  resolve_versions
+  cd "$BASE"
+  # secrets: keep existing values on re-run
+  local DB_ROOT_PASSWORD="" SECRET_KEY=""
+  [[ -f .env ]] && DB_ROOT_PASSWORD="$(grep -E '^DB_ROOT_PASSWORD=' .env | cut -d= -f2-)" || true
+  [[ -f "$STATE/secret_key" ]] && SECRET_KEY="$(cat "$STATE/secret_key")" || true
+  [[ -n "$DB_ROOT_PASSWORD" ]] || DB_ROOT_PASSWORD="$(openssl rand -hex 24)"
+  [[ -n "$SECRET_KEY" ]] || { SECRET_KEY="$(openssl rand -hex 64)"; install -d -m 700 "$STATE"; (umask 077; echo "$SECRET_KEY" >"$STATE/secret_key"); }
+
+  (umask 077; printf 'DB_ROOT_PASSWORD=%s\nCF_API_TOKEN=%s\n' "$DB_ROOT_PASSWORD" "${CF_API_TOKEN:-none}" >.env); ok ".env (secrets, 600)"
+  if [[ "$TLS_MODE" == letsencrypt ]]; then
+    (umask 077; printf 'dns_cloudflare_api_token = %s\n' "$CF_API_TOKEN" >certbot/cloudflare.ini); ok "certbot/cloudflare.ini (600)"
+  fi
+  write_compose; ok "docker-compose.yml ($([[ $MODE == vpn ]] && echo 7 || echo 6) services)"
+
+  if [[ "$MODE" == vpn ]]; then
+    printf 'FROM caddy:2-builder AS builder\nRUN xcaddy build --with github.com/caddy-dns/cloudflare\n\nFROM caddy:2\nCOPY --from=builder /usr/bin/caddy /usr/bin/caddy\n' >Dockerfile
+    cat >config/Caddyfile <<EOF
+{
+  email ${LE_EMAIL:-postmaster@$ZONE}
+  auto_https disable_redirects
+}
+
+*.${SMTP_HOST} {
+$(if [[ "$TLS_MODE" == letsencrypt ]]; then printf '  tls {\n    dns cloudflare {env.CF_API_TOKEN}\n  }'; else printf '  tls internal'; fi)
+  bind ${VPN_IP}
+  @panel host ${PANEL_HOST}
+  handle @panel {
+    reverse_proxy 127.0.0.1:5000
+  }
+}
+EOF
+    chmod 644 config/Caddyfile; ok "Dockerfile + config/Caddyfile (bind $VPN_IP:443)"
+  else
+    rm -f Dockerfile config/Caddyfile
+  fi
+
+  cat >certbot/hooks/deploy-smtp-cert.sh <<'EOF'
+#!/bin/sh
+set -e
+cp "$RENEWED_LINEAGE/fullchain.pem" /config/smtp.crt
+cp "$RENEWED_LINEAGE/privkey.pem"   /config/smtp.key
+chmod 644 /config/smtp.crt
+chown 999:999 /config/smtp.key && chmod 600 /config/smtp.key
+if docker restart postal-smtp postal-smtp-587 >/dev/null 2>&1; then
+  echo "[deploy-hook] Certificate deployed, SMTP containers restarted."
+else
+  echo "[deploy-hook] Certificate copied (SMTP containers not running yet)."
+fi
+EOF
+  chmod 755 certbot/hooks/deploy-smtp-cert.sh; ok "certbot/hooks/deploy-smtp-cert.sh"
+
+  local web_host web_proto
+  if [[ "$MODE" == vpn ]]; then web_host="$PANEL_HOST"; web_proto=https; else web_host="127.0.0.1:5000"; web_proto=http; fi
+  (umask 027; cat >config/postal.yml <<EOF
+version: 2
+
+postal:
+  web_hostname: ${web_host}
+  web_protocol: ${web_proto}
+  smtp_hostname: ${SMTP_HOST}
+
+web_server:
+  default_bind_address: 127.0.0.1
+  default_port: 5000
+
+main_db:
+  host: 127.0.0.1
+  username: root
+  password: ${DB_ROOT_PASSWORD}
+  database: postal
+
+message_db:
+  host: 127.0.0.1
+  username: root
+  password: ${DB_ROOT_PASSWORD}
+  database_name_prefix: postal
+
+smtp_server:
+  default_port: 25
+  tls_enabled: true
+  tls_certificate_path: /config/smtp.crt
+  tls_private_key_path: /config/smtp.key
+
+dns:
+  mx_records:
+    - ${SMTP_HOST}
+  spf_include: ${SPF_HOST}
+  return_path_domain: ${RP_HOST}
+  route_domain: ${ROUTES_HOST}
+  track_domain: ${TRACK_HOST}
+  helo_hostname: ${SMTP_HOST}
+  dkim_identifier: smtp
+  custom_return_path_prefix: rp
+  domain_verify_prefix: smtp-verification
+
+rails:
+  secret_key: ${SECRET_KEY}
+EOF
+)
+  chown 999:999 config/postal.yml 2>/dev/null || true; chmod 640 config/postal.yml
+  ok "config/postal.yml (web: ${web_proto}://${web_host})"
+
+  if [[ ! -f config/signing.key ]]; then openssl genrsa -out config/signing.key 2048 2>/dev/null; fi
+  chown 999:999 config/signing.key && chmod 600 config/signing.key; ok "config/signing.key (server DKIM, kept on re-run)"
+
+  if [[ "$TLS_MODE" == selfsigned && ! -f config/smtp.crt ]]; then
+    openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=$SMTP_HOST" \
+      -keyout config/smtp.key -out config/smtp.crt 2>/dev/null
+    chmod 644 config/smtp.crt; chown 999:999 config/smtp.key; chmod 600 config/smtp.key
+    warn "TEST MODE: self-signed SMTP certificate (no Let's Encrypt)."
+  fi
+
+  compose config --quiet && ok "Compose file is valid"
+  done_mark config
+}
+
+step_dns() {
+  head1 "4/8 Relay DNS records (Cloudflare)"
+  if [[ "$TLS_MODE" != letsencrypt || "$MANAGE_DNS" != yes ]]; then
+    warn "Skipped (test mode or MANAGE_DNS=no). Records to publish:"; print_relay_dns; return
+  fi
+  ZONE_ID="${ZONE_ID:-$(cf_zone_id "$ZONE")}"
+  cf_upsert "$ZONE_ID" A   "$SMTP_HOST" "$PUBLIC_IP"
+  cf_upsert "$ZONE_ID" TXT "$SPF_HOST"  "v=spf1 ip4:${PUBLIC_IP} ~all" "" "v=spf1"
+  cf_upsert "$ZONE_ID" A   "$RP_HOST"   "$PUBLIC_IP"
+  cf_upsert "$ZONE_ID" MX  "$RP_HOST"   "$SMTP_HOST" 10
+  cf_upsert "$ZONE_ID" TXT "$RP_HOST"   "v=spf1 a mx include:${SPF_HOST} ~all" "" "v=spf1"
+  cf_upsert "$ZONE_ID" MX  "$ROUTES_HOST" "$SMTP_HOST" 10
+  cf_upsert "$ZONE_ID" A   "$TRACK_HOST" "$PUBLIC_IP"
+  [[ "$MODE" == vpn ]] && cf_upsert "$ZONE_ID" A "$PANEL_HOST" "$VPN_IP"
+  info "The return-path DKIM record is added after first boot (step 5)."
+  done_mark dns
+}
+
+print_relay_dns() {
+  cat <<EOF
+    A    ${SMTP_HOST}            ${PUBLIC_IP}           (DNS only)
+    TXT  ${SPF_HOST}             v=spf1 ip4:${PUBLIC_IP} ~all
+    A    ${RP_HOST}              ${PUBLIC_IP}           (DNS only)
+    MX   ${RP_HOST}              10 ${SMTP_HOST}
+    TXT  ${RP_HOST}              v=spf1 a mx include:${SPF_HOST} ~all
+    TXT  ${DKIM_HOST}            <printed after first boot>
+    MX   ${ROUTES_HOST}          10 ${SMTP_HOST}
+    A    ${TRACK_HOST}           ${PUBLIC_IP}           (DNS only)
+EOF
+  [[ "$MODE" == vpn ]] && echo "    A    ${PANEL_HOST}   ${VPN_IP}   (DNS only, private VPN IP)"
+  return 0
+}
+
+ruby_run() { # ruby_run SCRIPT_TEXT [extra docker -e args...] -> runs via rails runner
+  local f="$BASE/config/.cli-$$.rb"; local shift_args=("${@:2}")
+  printf '%s\n' "$1" >"$f"; chmod 644 "$f"
+  local out rc=0
+  out="$(compose run --rm -T "${shift_args[@]}" web bundle exec rails runner "/config/$(basename "$f")" 2>&1)" || rc=$?
+  rm -f "$f"
+  printf '%s\n' "$out"; return $rc
+}
+
+step_boot() {
+  head1 "5/8 First boot"
+  cd "$BASE"
+  info "Pulling images (several minutes the first time)…"
+  compose pull --quiet --ignore-buildable 2>/dev/null || compose pull --quiet
+  if [[ "$MODE" == vpn ]]; then
+    info "Building Caddy with the Cloudflare DNS module…"; docker build -q -t caddy-cloudflare:local "$BASE" >/dev/null && ok "Caddy image built"
+    docker run --rm caddy-cloudflare:local caddy list-modules 2>/dev/null | grep -q dns.providers.cloudflare && ok "Cloudflare DNS module present"
+  fi
+
+  compose up -d mariadb >/dev/null 2>&1
+  wait_for 180 "MariaDB is ready" bash -c "docker inspect -f '{{.State.Health.Status}}' postal-mariadb | grep -q healthy"
+
+  if [[ "$MODE" == vpn ]]; then
+    compose up -d caddy >/dev/null 2>&1 && compose restart caddy >/dev/null 2>&1   # pick up Caddyfile changes
+    local k=""; [[ "$TLS_MODE" == letsencrypt ]] || k="-k"
+    wait_for 300 "Panel certificate *.${SMTP_HOST} served on ${VPN_IP}:443" \
+      curl -sS $k -o /dev/null --resolve "${PANEL_HOST}:443:${VPN_IP}" "https://${PANEL_HOST}/"
+  fi
+  if [[ "$TLS_MODE" == letsencrypt ]]; then
+    compose up -d certbot >/dev/null 2>&1
+    wait_for 420 "SMTP certificate *.${ZONE} deployed" test -s "$BASE/config/smtp.crt"
+    openssl x509 -in config/smtp.crt -noout -enddate | sed 's/^/  · /'
+  fi
+
+  if [[ ! -f "$STATE/initialized" ]]; then
+    info "Initializing the Postal database…"
+    compose run --rm -T web postal initialize >>"$LOG" 2>&1 && { done_mark initialized; ok "Database initialized"; } || die "postal initialize failed (see $LOG)"
+  else ok "Database already initialized"; fi
+
+  ruby_run '
+u = User.find_by(email_address: ENV["A_EMAIL"])
+if u
+  puts "ADMIN:exists"
+else
+  u = User.new(email_address: ENV["A_EMAIL"], first_name: "Relay", last_name: "Admin",
+               password: ENV["A_PASS"], password_confirmation: ENV["A_PASS"], admin: true)
+  u.email_verified_at = Time.now if u.respond_to?(:email_verified_at=)
+  u.save!
+  puts "ADMIN:created"
+end' -e "A_EMAIL=$ADMIN_EMAIL" -e "A_PASS=$ADMIN_PASSWORD" | grep -q '^ADMIN:' && ok "Panel admin $ADMIN_EMAIL ready" || die "Could not create the admin user (see $LOG)"
+
+  compose up -d >/dev/null 2>&1
+  # bind-mounted config changes (re-run, mode switch) need a restart to take effect
+  # Caddyfile exists only in vpn mode: under `set -eo pipefail` a missing file must not fail the whole deploy.
+  local h; h="$( (cat config/postal.yml docker-compose.yml; cat config/Caddyfile 2>/dev/null || true) | sha256sum | cut -d' ' -f1)"
+  if [[ -f "$STATE/cfg_hash" && "$(cat "$STATE/cfg_hash")" != "$h" ]]; then
+    compose restart web smtp smtp-587 worker >/dev/null 2>&1 && info "Configuration changed — Postal services restarted"
+  fi
+  echo "$h" >"$STATE/cfg_hash"
+  wait_for 180 "Postal web is up (127.0.0.1:5000)" curl -fsS -o /dev/null -H "Host: $WEB_HOST_HDR" http://127.0.0.1:5000/login
+  wait_for 120 "SMTP :25 healthy"  curl -fsS http://127.0.0.1:9091/health
+  wait_for 120 "SMTP :587 healthy" curl -fsS http://127.0.0.1:9092/health
+  wait_for 120 "Worker healthy"     curl -fsS http://127.0.0.1:9090/health
+
+  local dkim; dkim="$(compose run --rm -T web postal default-dkim-record 2>/dev/null | grep -o 'v=DKIM1.*' | tr -d '\r' | head -1)"
+  [[ -n "$dkim" ]] && ok "Return-path DKIM generated" || die "Could not read the default DKIM record."
+  (umask 077; echo "$dkim" >"$STATE/default_dkim")
+  if [[ "$TLS_MODE" == letsencrypt && "$MANAGE_DNS" == yes ]]; then
+    cf_upsert "${ZONE_ID:-$(cf_zone_id "$ZONE")}" TXT "$DKIM_HOST" "$dkim" "" "v=DKIM1"
+  else info "Publish: TXT $DKIM_HOST  $dkim"; fi
+  done_mark boot
+}
+
+# shellcheck disable=SC2034  # socks/relay_out/sub_out are read inside chk eval strings
+step_verify() {
+  head1 "7/8 Verification"
+  cd "$BASE"; local pass=0 total=0
+  chk() { total=$((total+1)); if eval "$2" >/dev/null 2>&1; then ok "$1"; pass=$((pass+1)); else fail "$1"; fi; }
+  local socks; socks="$(ss -ltnH)"
+  chk "SMTP listening on :25"            "grep -qE '[:.]25 ' <<<\"\$socks\""
+  chk "Submission listening on :587"     "grep -qE '[:.]587 ' <<<\"\$socks\""
+  chk "Panel (Puma) only on 127.0.0.1:5000" "grep -q '127.0.0.1:5000 ' <<<\"\$socks\" && ! grep -qE '(0.0.0.0|\\*|\\[::\\]):5000 ' <<<\"\$socks\""
+  chk "MariaDB only on 127.0.0.1:3306"   "grep -q '127.0.0.1:3306 ' <<<\"\$socks\" && ! grep -qE '(0.0.0.0|\\*):3306 ' <<<\"\$socks\""
+  chk "Nothing listens on :80"           "! grep -qE '[:.]80 ' <<<\"\$socks\""
+  if [[ "$MODE" == vpn ]]; then
+    chk "Caddy only on ${VPN_IP}:443"    "grep -q '${VPN_IP}:443 ' <<<\"\$socks\" && ! grep -qE '(0.0.0.0|\\*):443 ' <<<\"\$socks\""
+    chk "Panel answers on https://${PANEL_HOST}" "curl -fsS $([[ $TLS_MODE == letsencrypt ]] || echo -k) -o /dev/null --resolve ${PANEL_HOST}:443:${VPN_IP} https://${PANEL_HOST}/login"
+  else
+    chk "No HTTPS listener (tunnel mode)" "! grep -qE '[:.]443 ' <<<\"\$socks\""
+  fi
+  if [[ "$TLS_MODE" == letsencrypt ]]; then
+    # The certificate a client gets must be trusted and name this host, not merely start TLS.
+    local verify="-verify_hostname ${SMTP_HOST} -verify_return_error"
+    chk "STARTTLS on :587, certificate valid for ${SMTP_HOST}" "openssl s_client -connect 127.0.0.1:587 -starttls smtp -servername ${SMTP_HOST} ${verify} -brief </dev/null 2>&1 | grep -q 'Verification: OK'"
+    chk "STARTTLS on :25, certificate valid for ${SMTP_HOST}"  "openssl s_client -connect 127.0.0.1:25 -starttls smtp -servername ${SMTP_HOST} ${verify} -brief </dev/null 2>&1 | grep -q 'Verification: OK'"
+  else
+    chk "STARTTLS on :587 (test certificate)" "openssl s_client -connect 127.0.0.1:587 -starttls smtp -servername ${SMTP_HOST} -brief </dev/null 2>&1 | grep -qi 'Protocol version'"
+    chk "STARTTLS on :25 (test certificate)"  "openssl s_client -connect 127.0.0.1:25 -starttls smtp -servername ${SMTP_HOST} -brief </dev/null 2>&1 | grep -qi 'Protocol version'"
+  fi
+  local ehlo_out; ehlo_out="$(swaks --server 127.0.0.1 --port 587 --quit-after EHLO 2>&1 || true)"
+  chk "STARTTLS offered on :587 before login" "grep -q '250-STARTTLS' <<<\"\$ehlo_out\""
+  chk "Mail leaves over IPv4 only (outbound IPv6 to port 25 refused)" "ufw status | grep -qE '^25/tcp \\(v6\\) +REJECT OUT'"
+  info "Postal also accepts a login without STARTTLS: the handover tells each client to set STARTTLS."
+  local relay_out; relay_out="$(swaks --server 127.0.0.1 --port 25 --from probe@example.org --to relay-test@example.net --quit-after RCPT 2>&1 || true)"
+  chk "Not an open relay (unauthenticated RCPT to a foreign domain is refused)" "grep -qE '^<~?\\*+ +[45][0-9]{2}' <<<\"\$relay_out\""
+  local sub_out; sub_out="$(swaks --server 127.0.0.1 --port 587 --tls --from "probe@${ZONE}" --to x@example.net --quit-after RCPT 2>&1 || true)"
+  chk "Unauthenticated submission on :587 is refused" "grep -qE '^<~?\\*+ +5' <<<\"\$sub_out\""
+  # Every check above runs on the server itself; a firewall at the hosting provider can still block 587 from outside.
+  # Through the public IP is the closest the server gets; not every provider routes it back, so a miss only warns.
+  if timeout 15 openssl s_client -connect "${PUBLIC_IP}:587" -starttls smtp -servername "${SMTP_HOST}" -brief </dev/null 2>&1 | grep -qi 'Protocol version'; then
+    ok "Port 587 answers with STARTTLS through the public IP ${PUBLIC_IP}"
+  else
+    warn "Port 587 did not answer through ${PUBLIC_IP} from the server itself. From a computer outside, run:
+      openssl s_client -connect ${SMTP_HOST}:587 -starttls smtp -verify_hostname ${SMTP_HOST} -verify_return_error -brief </dev/null
+    It must end with 'Verification: OK'. If it times out, open TCP 587 in the hosting provider's firewall."
+  fi
+  chk "Backups scheduled" "test -f /etc/cron.d/smtp-relay-backup"
+  if [[ "$TLS_MODE" == letsencrypt ]]; then
+    chk "DNS A ${SMTP_HOST} → ${PUBLIC_IP}" "[[ \"\$(dig1 A ${SMTP_HOST})\" == *${PUBLIC_IP}* ]]"
+    chk "DNS SPF ${SPF_HOST}"              "dig1 TXT ${SPF_HOST} | grep -q 'v=spf1'"
+    chk "DNS MX ${RP_HOST}"                "dig1 MX ${RP_HOST} | grep -q '${SMTP_HOST}'"
+    chk "DNS DKIM ${DKIM_HOST}"            "dig1 TXT ${DKIM_HOST} | grep -q 'v=DKIM1'"
+    chk "SMTP certificate valid > 14 days"  "openssl x509 -in config/smtp.crt -noout -checkend 1209600"
+    local ptr; ptr="$(dig1 -x "$PUBLIC_IP")"
+    chk "Reverse DNS ${PUBLIC_IP} → ${SMTP_HOST}" "[[ \"$ptr\" == \"$SMTP_HOST\" ]]"
+  fi
+  say ""; say "  Result: ${pass}/${total} checks passed."
+  (umask 077; echo "${pass}/${total} $(date -u +%FT%TZ)" >"$STATE/last_verify")
+  ((pass == total))
+}
+
+step_backup() {
+  head1 "6/8 Backups"
+  cat >"$BASE/backup.sh" <<'EOF'
+#!/bin/sh
+# Nightly backup: MariaDB dump + configuration, 14 days kept.
+set -e
+cd /opt/smtp-relay
+. ./.env
+TS=$(date +%F_%H%M%S)
+B=/opt/smtp-relay/backups
+mkdir -p "$B"; chmod 700 "$B"
+docker exec postal-mariadb mariadb-dump -uroot -p"$DB_ROOT_PASSWORD" --all-databases --single-transaction --quick | gzip > "$B/db_$TS.sql.gz"
+tar czf "$B/files_$TS.tar.gz" config/ certbot/ .env docker-compose.yml relay.conf $( [ -f Dockerfile ] && echo Dockerfile )
+chmod 600 "$B"/*_"$TS".*
+find "$B" -type f \( -name 'db_*.sql.gz' -o -name 'files_*.tar.gz' \) -mtime +14 -delete
+echo "[$TS] backup complete: $B/db_$TS.sql.gz"
+EOF
+  chmod 700 "$BASE/backup.sh"
+  echo "30 2 * * * root /opt/smtp-relay/backup.sh >> /var/log/smtp-relay-backup.log 2>&1" >/etc/cron.d/smtp-relay-backup
+  chmod 644 /etc/cron.d/smtp-relay-backup
+  "$BASE/backup.sh" >>"$LOG" 2>&1 && ok "Backup script installed, first backup taken, nightly at 02:30 UTC" || fail "First backup failed (see $LOG)"
+  done_mark backup
+}
+
+manual_actions() {
+  local ptr out=""
+  ptr="$(dig1 -x "${PUBLIC_IP}" 2>/dev/null || true)"
+  if [[ "$ptr" != "$SMTP_HOST" ]]; then out+="
+• Reverse DNS (PTR) — at the hosting provider / ISP portal (not Cloudflare):
+    Set ${PUBLIC_IP} → ${SMTP_HOST}   (currently: ${ptr:-none})
+  Message for the customer:
+    \"In your server provider's panel, please set the reverse DNS (PTR) of IP
+     ${PUBLIC_IP} to ${SMTP_HOST}.\"
+"; fi
+  if [[ "$MODE" == vpn ]]; then out+="
+• VPN access to the panel — customer's network team:
+    \"Please allow TCP 443 from the VPN subnet ${VPN_CIDR} to ${VPN_IP}
+     (SMTP relay admin panel, TLS on the server). Nothing is exposed on the public IP.\"
+"; fi
+  if [[ "$TLS_MODE" == letsencrypt && "$MANAGE_DNS" != yes ]]; then out+="
+• Publish the relay DNS records listed in the report (MANAGE_DNS=no).
+"; fi
+  printf '%s' "$out"
+}
+
+step_report() {
+  head1 "8/8 Handover report"
+  local f="$HANDOFF/server-report.md" panel
+  local emerg=""; [[ "$MODE" == vpn ]] && emerg="| Panel if the VPN is down | on your laptop: add \`127.0.0.1 ${PANEL_HOST}\` to /etc/hosts, run \`ssh -L 8443:${VPN_IP}:443 <user>@${PUBLIC_IP}\`, open https://${PANEL_HOST}:8443 |"
+  if [[ "$MODE" == vpn ]]; then panel="https://${PANEL_HOST}  (VPN only)"
+  else panel="ssh -L 5000:127.0.0.1:5000 <user>@${PUBLIC_IP}   then open http://127.0.0.1:5000"; fi
+  (umask 077; cat >"$f" <<EOF
+# SMTP relay — server report
+
+Generated $(date -u '+%F %H:%M UTC') by smtp-relay $VERSION · mode: **${MODE}**
+
+| | |
+|---|---|
+| SMTP relay host | \`${SMTP_HOST}\` (${PUBLIC_IP}) |
+| Ports | 587 (STARTTLS offered, AUTH required) · 25 |
+| Encryption | Postal offers STARTTLS but also accepts logins without it: each client must be set to STARTTLS |
+| Admin panel | ${panel} |
+| Panel login | ${ADMIN_EMAIL} / ${ADMIN_PASSWORD} |
+${emerg}
+| Postal | ${POSTAL_VERSION} · MariaDB 11.4 · Certbot ${CERTBOT_TAG:-n/a} |
+| Install path | /opt/smtp-relay |
+| Backups | nightly 02:30 UTC → /opt/smtp-relay/backups (14 days) |
+| Last verification | $(cat "$STATE/last_verify" 2>/dev/null || echo "not run") |
+
+## Relay DNS records
+\`\`\`
+$(print_relay_dns | sed "s|<printed after first boot>|$(cat "$STATE/default_dkim" 2>/dev/null | cut -c1-60)…|")
+\`\`\`
+
+## Still to do outside the server
+$(manual_actions || true)
+$( [[ -z "$(manual_actions)" ]] && echo "Nothing — all external prerequisites are in place." )
+
+## Everyday commands
+\`\`\`
+sudo smtp-relay                 # menu
+sudo smtp-relay status          # containers and health
+sudo smtp-relay verify          # full check
+sudo smtp-relay onboard         # add a sender domain + SMTP credential
+sudo smtp-relay backup          # backup now
+cd /opt/smtp-relay && sudo docker compose logs -f --tail 50 worker   # delivery log
+\`\`\`
+EOF
+)
+  ok "Report: $f"
+  local m; m="$(manual_actions || true)"
+  if [[ -n "$m" ]]; then pause_for "$m"; else ok "No external actions left."; fi
+}
+
+# ---------------------------------------------------------------- onboarding
+
+step_onboard() {
+  head1 "Onboard a sender domain"
+  load_conf; derived
+  [[ -f "$STATE/boot" ]] || die "Deploy the server first (sudo smtp-relay deploy)."
+  local DOMAIN="${DOMAIN:-}" ORG_NAME="${ORG_NAME:-}" APP_NAME="${APP_NAME:-}" TEST_TO="${TEST_TO:-}"
+  ask DOMAIN "Sender domain (e.g. customer.com)"; DOMAIN="${DOMAIN,,}"
+  # DMARC aggregate reports go to DMARC_RUA when given (the monitoring hook the handover promises); none otherwise.
+  local dmarc="v=DMARC1; p=none; sp=none;${DMARC_RUA:+ rua=mailto:${DMARC_RUA};}"
+  ask ORG_NAME "Organization name" "$(echo "${DOMAIN%%.*}" | sed 's/./\U&/')"
+  ask APP_NAME "Application / mail server name" "app"
+  local org_p srv_p
+  org_p="$(echo "$ORG_NAME" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' '-' | sed 's/^-*//;s/-*$//')"
+  srv_p="$(echo "$APP_NAME" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' '-' | sed 's/^-*//;s/-*$//')"
+
+  local out json
+  out="$(ruby_run '
+require "json"
+admin = User.find_by!(email_address: ENV["A_EMAIL"])
+org = Organization.find_by(permalink: ENV["ORG_P"]) ||
+      Organization.create!(name: ENV["ORG_NAME"], permalink: ENV["ORG_P"], owner: admin, time_zone: "UTC")
+begin
+  org.organization_users.find_or_create_by!(user: admin) { |ou| ou.admin = true if ou.respond_to?(:admin=) }
+rescue StandardError
+end
+server = org.servers.find_by(permalink: ENV["SRV_P"]) ||
+         org.servers.create!(name: ENV["APP_NAME"], permalink: ENV["SRV_P"], mode: "Live")
+domain = server.domains.find_by(name: ENV["DOMAIN"]) ||
+         server.domains.create!(name: ENV["DOMAIN"], verification_method: "DNS")
+domain.update_columns(verified_at: Time.now) if domain.verified_at.nil?
+cred = server.credentials.where(type: "SMTP").find_by(name: ENV["SRV_P"]) ||
+       server.credentials.create!(name: ENV["SRV_P"], type: "SMTP")
+puts "JSON:" + { dkim_name: domain.dkim_record_name, dkim_value: domain.dkim_record,
+                 username: "#{org.permalink}/#{server.permalink}", password: cred.key }.to_json
+' -e "A_EMAIL=$ADMIN_EMAIL" -e "ORG_NAME=$ORG_NAME" -e "ORG_P=$org_p" -e "APP_NAME=$APP_NAME" -e "SRV_P=$srv_p" -e "DOMAIN=$DOMAIN")" \
+    || { printf '%s\n' "$out" >>"$LOG"; die "Postal objects could not be created (see $LOG)"; }
+  json="$(grep '^JSON:' <<<"$out" | tail -1 | cut -c6-)"
+  [[ -n "$json" ]] || { printf '%s\n' "$out" >>"$LOG"; die "Unexpected output from Postal (see $LOG)"; }
+  local dkim_name dkim_value user pass
+  dkim_name="$(jq -r .dkim_name <<<"$json")"; dkim_value="$(jq -r .dkim_value <<<"$json")"
+  user="$(jq -r .username <<<"$json")"; pass="$(jq -r .password <<<"$json")"
+  ok "Organization '$ORG_NAME', server '$APP_NAME', domain $DOMAIN, SMTP credential ready"
+
+  local auto=0 dzid=""
+  if [[ "$TLS_MODE" == letsencrypt && -n "${CF_API_TOKEN:-}" ]]; then dzid="$(cf_zone_id "$DOMAIN" || true)"; [[ -n "$dzid" ]] && auto=1; fi
+  if ((auto)); then
+    info "$DOMAIN is in Cloudflare — adding its records automatically."
+    local spf_cur spf_new
+    spf_cur="$(cf GET "/zones/$dzid/dns_records?type=TXT&name=$DOMAIN&per_page=100" | jq -r '[.result[] | select(.content | ltrimstr("\"") | startswith("v=spf1"))][0].content // empty' | tr -d '"')"
+    if [[ -z "$spf_cur" ]]; then spf_new="v=spf1 include:${SPF_HOST} ~all"
+    elif [[ "$spf_cur" == *"include:${SPF_HOST}"* ]]; then spf_new="$spf_cur"
+    else spf_new="$(sed -E "s/ ([~?+-]?all)\$/ include:${SPF_HOST} \1/" <<<"$spf_cur")"; [[ "$spf_new" == "$spf_cur" ]] && spf_new="$spf_cur include:${SPF_HOST}"; fi
+    ASSUME_YES=1 cf_upsert "$dzid" TXT "$DOMAIN" "$spf_new" "" "v=spf1"
+    cf_upsert "$dzid" TXT "${dkim_name}.${DOMAIN}" "$dkim_value" "" "v=DKIM1"
+    cf_upsert "$dzid" CNAME "rp.${DOMAIN}" "$RP_HOST"
+    if [[ -z "$(cf GET "/zones/$dzid/dns_records?type=TXT&name=_dmarc.$DOMAIN" | jq -r '.result[0].id // empty')" ]]; then
+      cf_upsert "$dzid" TXT "_dmarc.${DOMAIN}" "$dmarc"
+    else ok "DMARC already exists — left unchanged"; fi
+  else
+    pause_for "Ask the customer's DNS admin to add these records in the $DOMAIN zone:
+  TXT    $DOMAIN                    v=spf1 include:${SPF_HOST} ~all
+         (if an SPF record exists, add 'include:${SPF_HOST}' to it — never two SPF records)
+  TXT    ${dkim_name}.${DOMAIN}     ${dkim_value}
+  CNAME  rp.${DOMAIN}               ${RP_HOST}
+  TXT    _dmarc.${DOMAIN}           ${dmarc}   (only if no DMARC exists)
+Then run: sudo smtp-relay onboard   (same answers) to verify."
+  fi
+
+  info "Checking DNS from Postal's point of view…"
+  local st; st="$(ruby_run '
+d = Domain.find_by!(name: ENV["DOMAIN"])
+d.check_dns(:manual) rescue d.check_dns
+puts "STATUS:spf=#{d.spf_status} dkim=#{d.dkim_status} return_path=#{d.return_path_status}"' -e "DOMAIN=$DOMAIN" | grep '^STATUS:' | cut -c8- || true)"
+  if [[ "$st" == *"spf=OK"*"dkim=OK"*"return_path=OK"* ]]; then ok "Postal DNS check: $st"
+  else warn "Postal DNS check: ${st:-unknown} (DNS may still be propagating; re-run onboard in a few minutes)"; fi
+
+  ask TEST_TO "Send a live test e-mail to (your inbox)" "skip"
+  if [[ "$TEST_TO" != skip ]]; then
+    if swaks --server 127.0.0.1 --port 587 --tls --auth LOGIN --auth-user "$user" --auth-password "$pass" \
+         --from "relay-test@${DOMAIN}" --to "$TEST_TO" --header "Subject: SMTP relay test for ${DOMAIN}" \
+         --body "Delivered through ${SMTP_HOST}. Check the headers for SPF, DKIM and DMARC = pass." >>"$LOG" 2>&1
+    then ok "Test message accepted for delivery to $TEST_TO — check SPF/DKIM/DMARC in its headers"
+    else fail "Test message was rejected (see $LOG)"; fi
+  fi
+
+  local f="$HANDOFF/${DOMAIN}_${srv_p}.md"   # one file per domain + application: a second app never overwrites the first
+  (umask 077; cat >"$f" <<EOF
+# SMTP settings for ${DOMAIN}
+
+| Setting | Value |
+|---|---|
+| SMTP server | \`${SMTP_HOST}\` |
+| Port | **587** (STARTTLS) — 25 also works |
+| Encryption | **Set your app to STARTTLS.** The server offers it but also accepts a login without it, which would send your password unencrypted. |
+| Authentication | AUTH LOGIN / PLAIN (required) |
+| Username | \`${user}\` |
+| Password | \`${pass}\` |
+| From address | anything \`@${DOMAIN}\` |
+| Max message size | 14 MB |
+
+## DNS records for ${DOMAIN}
+| Type | Name | Value |
+|---|---|---|
+| TXT | ${DOMAIN} | SPF must contain \`include:${SPF_HOST}\` |
+| TXT | ${dkim_name}.${DOMAIN} | \`${dkim_value}\` |
+| CNAME | rp.${DOMAIN} | ${RP_HOST} |
+| TXT | _dmarc.${DOMAIN} | \`${dmarc}\` |
+
+Postal DNS status at handover: ${st:-unknown}
+EOF
+)
+  ok "Handover file for the customer: $f"
+}
+
+# ------------------------------------------------------------------ operations
+
+cmd_status() {
+  load_conf; derived; cd "$BASE" 2>/dev/null || die "Not deployed."
+  head1 "Status ($MODE mode)"
+  compose ps --format 'table {{.Name}}\t{{.Status}}'
+  for p in 9091:smtp 9092:smtp-587 9090:worker; do
+    curl -fsS -o /dev/null "http://127.0.0.1:${p%%:*}/health" && ok "${p#*:} health OK" || fail "${p#*:} health endpoint not answering"
+  done
+  [[ -f config/smtp.crt ]] && openssl x509 -in config/smtp.crt -noout -enddate | sed 's/^/  · SMTP certificate /'
+  ls -1t backups/db_*.sql.gz 2>/dev/null | head -1 | sed 's/^/  · Last backup: /'
+}
+
+cmd_renew_test() { load_conf; [[ "$TLS_MODE" == letsencrypt ]] || die "Not using Let's Encrypt."; compose exec certbot certbot renew --dry-run; }
+
+cmd_restore() { # restore a database dump taken by backup.sh
+  load_conf; derived; cd "$BASE"
+  local f="${1:-}"
+  [[ -n "$f" ]] || f="$(ls -1t backups/db_*.sql.gz 2>/dev/null | head -1)"
+  [[ -f "$f" ]] || die "No backup file found (usage: smtp-relay restore /opt/smtp-relay/backups/db_<date>.sql.gz)"
+  head1 "Restore database from $f"
+  warn "This replaces ALL Postal data (organizations, domains, credentials, message history) with the backup."
+  confirm "Continue?" || die "Cancelled."
+  local src; src="$(mktemp)"; cp "$f" "$src"; f="$src"   # the safety backup must never overwrite the source
+  ./backup.sh >>"$LOG" 2>&1 && ok "Safety backup of the current state taken"
+  compose stop web smtp smtp-587 worker >/dev/null 2>&1
+  local pw; pw="$(grep -E '^DB_ROOT_PASSWORD=' .env | cut -d= -f2-)"
+  gunzip -c "$f" | docker exec -i postal-mariadb mariadb -uroot -p"$pw" && ok "Database restored" || die "Import failed (see $LOG)"
+  rm -f "$src"
+  compose up -d >/dev/null 2>&1
+  wait_for 180 "Postal web is up" curl -fsS -o /dev/null -H "Host: $WEB_HOST_HDR" http://127.0.0.1:5000/login
+  step_verify || true
+}
+
+cmd_upgrade() {
+  load_conf; derived; cd "$BASE"
+  local new="${1:-}"; [[ -n "$new" ]] || { POSTAL_VERSION=""; resolve_versions; new="$POSTAL_VERSION"; }
+  head1 "Upgrade Postal to $new"
+  ./backup.sh && ok "Backup taken"
+  POSTAL_VERSION="$new"; save_conf; write_compose
+  compose pull --quiet web && compose run --rm -T web postal upgrade >>"$LOG" 2>&1 && compose up -d >/dev/null 2>&1 && ok "Upgraded to $new"
+  step_verify || true
+}
+
+install_self() { # keep a copy next to the deployment and on PATH
+  local me; me="$(readlink -f "$0")"
+  if [[ "$me" != "$BASE/smtp-relay" ]]; then install -m 750 "$me" "$BASE/smtp-relay"; fi
+  ln -sf "$BASE/smtp-relay" /usr/local/sbin/smtp-relay
+}
+
+cmd_deploy() {
+  [[ $EUID -eq 0 ]] || die "Run as root (sudo)."
+  touch "$LOG" && chmod 600 "$LOG"
+  collect_answers
+  install_self
+  step_preflight; step_host; step_config; step_dns; step_boot; step_backup
+  step_verify || warn "Some checks failed — see above. External items (PTR, DNS propagation) may still be pending."
+  step_report
+  head1 "Done"
+  say "  Deployment complete. Next: sudo smtp-relay onboard   (add the first sender domain)"
+}
+
+menu() {
+  load_conf
+  while :; do
+    printf '\n%sSMTP Relay CLI %s%s  %s\n' "$C_B" "$VERSION" "$C_0" "${MODE:+(mode: $MODE, host: ${SMTP_HOST:-?})}"
+    cat <<EOF
+  1) Deploy / resume deployment
+  2) Onboard a sender domain (+ SMTP credential, DNS, test mail)
+  3) Verify everything
+  4) Status
+  5) Show external actions still needed (PTR, VPN, …)
+  6) Backup now
+  7) Certificate renewal dry-run
+  8) Upgrade Postal
+  9) Handover report
+  0) Exit
+EOF
+    local c; read -r -p "  Choice: " c
+    case "$c" in
+      1) cmd_deploy ;;
+      2) step_onboard ;;
+      3) load_conf; derived; step_verify || true ;;
+      4) cmd_status ;;
+      5) load_conf; derived; m="$(manual_actions)"; [[ -n "$m" ]] && pause_for "$m" || ok "Nothing pending." ;;
+      6) "$BASE/backup.sh" ;;
+      7) cmd_renew_test ;;
+      8) cmd_upgrade ;;
+      9) load_conf; derived; step_report ;;
+      0|q) exit 0 ;;
+    esac
+  done
+}
+
+usage() { sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; }
+
+main() {
+  install -d -m 700 "$BASE" 2>/dev/null || true
+  case "${1:-menu}" in
+    menu)        [[ $EUID -eq 0 ]] || die "Run as root (sudo)."; menu ;;
+    deploy)      cmd_deploy ;;
+    onboard)     [[ $EUID -eq 0 ]] || die "Run as root (sudo)."; step_onboard ;;
+    verify)      load_conf; derived; step_verify || exit 1 ;;
+    status)      cmd_status ;;
+    report)      load_conf; derived; step_report ;;
+    backup)      "$BASE/backup.sh" ;;
+    renew-test)  cmd_renew_test ;;
+    upgrade)     cmd_upgrade "${2:-}" ;;
+    restore)     [[ $EUID -eq 0 ]] || die "Run as root (sudo)."; cmd_restore "${2:-}" ;;
+    help|-h|--help) usage ;;
+    version|--version) echo "smtp-relay $VERSION" ;;
+    *) usage; exit 1 ;;
+  esac
+}
+
+main "$@"
