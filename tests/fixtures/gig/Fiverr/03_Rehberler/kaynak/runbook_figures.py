@@ -33,7 +33,14 @@ def values(md: str) -> dict:
     grab("admin e-mail", r"(?:Log in with|Login:) `([^`<>]+)`")
     grab("VPN IP", r"listens only on `([^`<>:]+):443`")
     grab("VPN CIDR", r"^\| Admin panel \| `([^`<>]+)` \|")
-    if "smtp host" in v and "." in v["smtp host"]:
+    # a page that isn't a runbook (the gallery samples) states them: <!-- figure values: smtp host=…; public IP=… -->
+    m = re.search(r"<!--\s*figure values:(.*?)-->", md, re.S)
+    if m:
+        for pair in m.group(1).split(";"):
+            if "=" in pair:
+                k, val = pair.split("=", 1)
+                v[k.strip()] = val.strip()
+    if "smtp host" in v and "." in v["smtp host"] and "relay domain" not in v:
         v["relay domain"] = v["smtp host"].split(".", 1)[1]
     head = md.find("| Domain | Username |")
     if head >= 0:
