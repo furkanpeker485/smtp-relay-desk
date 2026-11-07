@@ -129,12 +129,12 @@ class Order:
         # sync: the newer copy of an order wins (microseconds: two saves in one second still order correctly)
         self.data["updated"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
         tmp = self.path("order.json.tmp")
-        tmp.write_text(json.dumps(self.data, indent=2, ensure_ascii=False))
+        tmp.write_text(json.dumps(self.data, indent=2, ensure_ascii=False), encoding="utf-8")
         tmp.replace(self.path("order.json"))
 
     def secrets(self) -> dict:
         p = self.path("secrets.json")
-        return json.loads(p.read_text()) if p.exists() else {}
+        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
 
     def set_secret(self, key, value):
         s = self.secrets()
@@ -144,7 +144,7 @@ class Order:
             s.pop(key, None)
         self.dir.mkdir(parents=True, exist_ok=True)
         p = self.path("secrets.json")
-        p.write_text(json.dumps(s))
+        p.write_text(json.dumps(s), encoding="utf-8")
         from .system import lock_down
         lock_down(p)
 
@@ -170,7 +170,7 @@ def new_order(fields: dict) -> Order:
 
 
 def load(slug: str) -> Order:
-    return Order(slug, json.loads((config.ORDERS / slug / "order.json").read_text()))
+    return Order(slug, json.loads((config.ORDERS / slug / "order.json").read_text(encoding="utf-8")))
 
 
 def all_orders():

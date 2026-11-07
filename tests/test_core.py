@@ -128,7 +128,7 @@ def test_secrets_are_owner_only_and_never_in_the_order(home):
     p = o.path("secrets.json")
     if os.name != "nt":
         assert oct(p.stat().st_mode)[-3:] == "600"
-    assert "tok-123" not in o.path("order.json").read_text()
+    assert "tok-123" not in o.path("order.json").read_text(encoding="utf-8")
     assert store.load(o.slug).secrets()["cf_api_token"] == "tok-123"
 
 

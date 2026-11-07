@@ -37,7 +37,8 @@ def main() -> int:
         subprocess.run([str(py), "-m", "pip", "install", "-q", "--upgrade", "pip"], check=False)
         subprocess.run([str(py), "-m", "pip", "install", "-q", "-r", str(req)], check=True)
         stamp.write_text(digest)
-    env = dict(os.environ, PYTHONPATH=str(HERE) + os.pathsep + os.environ.get("PYTHONPATH", ""))
+    env = dict(os.environ, PYTHONUTF8="1",  # UTF-8 everywhere, Windows included
+               PYTHONPATH=str(HERE) + os.pathsep + os.environ.get("PYTHONPATH", ""))
     return subprocess.call([str(py), "-m", "relay_desk", *sys.argv[1:]], env=env)
 
 

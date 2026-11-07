@@ -69,12 +69,12 @@ def exists() -> bool:
 
 
 def _load() -> dict:
-    return json.loads(path().read_text())
+    return json.loads(path().read_text(encoding="utf-8"))
 
 
 def _save(v: dict):
     path().parent.mkdir(parents=True, exist_ok=True)
-    path().write_text(json.dumps(v, indent=2))
+    path().write_text(json.dumps(v, indent=2), encoding="utf-8")
 
 
 def _recovery_code() -> str:

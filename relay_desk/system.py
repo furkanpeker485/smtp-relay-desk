@@ -58,7 +58,8 @@ def html_to_pdf(html: Path, pdf: Path) -> tuple:
     if not b:
         return False, "No Chrome, Chromium or Edge found (set CHROME=/path)."
     r = subprocess.run([b, "--headless=new", "--disable-gpu", "--no-pdf-header-footer", "--virtual-time-budget=10000",
-                        f"--print-to-pdf={pdf}", html.resolve().as_uri()], capture_output=True, text=True, timeout=120)
+                        f"--print-to-pdf={pdf}", html.resolve().as_uri()], capture_output=True, text=True, encoding="utf-8",
+                       errors="replace", timeout=120)
     return pdf.exists() and pdf.stat().st_size > 0, (r.stderr or "")[-300:]
 
 

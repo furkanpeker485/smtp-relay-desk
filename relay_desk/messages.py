@@ -14,7 +14,7 @@ def _blocks(text: str):
 
 def library() -> dict:
     """{'M1': text, ...} from Musteri_Mesajlari.md: each section's first fenced block."""
-    text = config.MESSAGES.read_text()
+    text = config.MESSAGES.read_text(encoding="utf-8")
     out = {}
     for m in re.finditer(r"^## (M\d+)\.[^\n]*\n(.*?)(?=^## M\d+\.|\Z)", text, re.S | re.M):
         blocks = _blocks(m.group(2))
@@ -24,13 +24,13 @@ def library() -> dict:
 
 
 def first_block(path) -> str:
-    blocks = _blocks(path.read_text())
+    blocks = _blocks(path.read_text(encoding="utf-8"))
     return blocks[0].rstrip() if blocks else ""
 
 
 def block_after(path, heading: str) -> str:
     """The first fenced block after a heading (a line starting with `heading`)."""
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     i = text.find(heading)
     blocks = _blocks(text[i:]) if i >= 0 else []
     return blocks[0].rstrip() if blocks else ""

@@ -11,11 +11,11 @@ from .system import lock_down
 
 def _index() -> dict:
     p = config.DATA / "index.json"
-    return json.loads(p.read_text()) if p.exists() else {}
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
 
 
 def _save_index(ix: dict):
-    (config.DATA / "index.json").write_text(json.dumps(ix, indent=2, sort_keys=True))
+    (config.DATA / "index.json").write_text(json.dumps(ix, indent=2, sort_keys=True), encoding="utf-8")
 
 
 def _zip(folder) -> bytes:
@@ -45,7 +45,8 @@ def _updated(order_dir) -> str:
     p = order_dir / "order.json"
     if not p.exists():
         return ""
-    return json.loads(p.read_text()).get("updated") or json.loads(p.read_text()).get("created", "")
+    data = json.loads(p.read_text(encoding="utf-8"))
+    return data.get("updated") or data.get("created", "")
 
 
 def run(master: bytes, log=print, push: bool = True) -> dict:
@@ -74,7 +75,7 @@ def run(master: bytes, log=print, push: bool = True) -> dict:
     if config.SSH_KEY.exists() and not key_blob.exists():
         key_blob.parent.mkdir(parents=True, exist_ok=True)
         key_blob.write_bytes(vault.encrypt(master, config.SSH_KEY.read_bytes(), "ssh"))
-        (config.DATA / "ssh" / "id_ed25519.pub").write_text(config.pubkey() + "\n")
+        (config.DATA / "ssh" / "id_ed25519.pub").write_text(config.pubkey() + "\n", encoding="utf-8")
         sent += 1
     elif key_blob.exists() and not config.SSH_KEY.exists():
         config.SSH_DIR.mkdir(parents=True, exist_ok=True)
@@ -82,7 +83,7 @@ def run(master: bytes, log=print, push: bool = True) -> dict:
         lock_down(config.SSH_KEY)
         pub = config.DATA / "ssh" / "id_ed25519.pub"
         if pub.exists():
-            (config.SSH_DIR / "id_ed25519.pub").write_text(pub.read_text())
+            (config.SSH_DIR / "id_ed25519.pub").write_text(pub.read_text(encoding="utf-8"), encoding="utf-8")
         log("✓ Your SSH key is back on this laptop: your clients' servers will let you in.")
         got += 1
     ix["synced"] = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")

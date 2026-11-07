@@ -148,7 +148,7 @@ echo "=== END"
     rc, out = rem.run(script, on_line=on_line)
     hd = order.path("handoff"); hd.mkdir(parents=True, exist_ok=True)
     for name, lines in files.items():
-        p = hd / name; p.write_text("\n".join(lines) + "\n"); p.chmod(0o600)
+        p = hd / name; p.write_text("\n".join(lines) + "\n", encoding="utf-8"); p.chmod(0o600)
     m = re.search(r"Result: (\d+)/(\d+) checks passed", out)
     ver = re.search(r"^POSTAL_VERSION=(.*)$", out, re.M)
     order.data["checks"] = f"{m.group(1)}/{m.group(2)}" if m else ""
@@ -187,23 +187,23 @@ echo "=== END"
 # --------------------------------------------------------------------------------------------- 4. hand over
 def handover_step(order, log=print):
     hd = order.path("handoff")
-    report = (hd / "server-report.md").read_text() if (hd / "server-report.md").exists() else ""
+    report = (hd / "server-report.md").read_text(encoding="utf-8") if (hd / "server-report.md").exists() else ""
     creds = {}
     for f in hd.glob("*.md"):
-        m = re.search(r"\| Username \| `([^`]+)` \|", f.read_text())
+        m = re.search(r"\| Username \| `([^`]+)` \|", f.read_text(encoding="utf-8"))
         dom = f.name.split("_")[0]
         if m and dom in order.domains:
             creds[dom] = m.group(1)
     out = order.path("delivery"); out.mkdir(parents=True, exist_ok=True)
     findings, msgs, files = [], [], []
     text, left = handover.runbook(order, report, order.get("postal_version"), creds)
-    rb = out / "runbook.md"; rb.write_text(text)
+    rb = out / "runbook.md"; rb.write_text(text, encoding="utf-8")
     ok, o = handover.pdf(rb)
     findings.append(("ok", "Runbook PDF made") if ok else ("warn", f"Runbook PDF not made: {o[-200:]}"))
     files.append(rb.with_suffix(".pdf") if ok else rb)
     if order.get("platform") == "upwork":
         w, wleft = handover.warmup(order)
-        wp = out / "warm-up-schedule.md"; wp.write_text(w)
+        wp = out / "warm-up-schedule.md"; wp.write_text(w, encoding="utf-8")
         ok, o = handover.pdf(wp)
         files.append(wp.with_suffix(".pdf") if ok else wp)
         left += wleft
@@ -244,7 +244,7 @@ def aftercare(order, log=print):
         rc, out = rem.run("smtp-relay status; smtp-relay verify", on_line=log)
         m = re.search(r"Result: (\d+)/(\d+)", out)
         stamp = datetime.now(timezone.utc).strftime("%Y-%m")
-        rp = order.path("delivery", f"monthly-check-{stamp}.txt"); rp.write_text(out)
+        rp = order.path("delivery", f"monthly-check-{stamp}.txt"); rp.write_text(out, encoding="utf-8")
         findings.append(("ok" if m and m.group(1) == m.group(2) else "warn",
                          f"Monthly check {stamp}: {m.group(0) if m else 'no result'} (saved {rp.name})"))
     for level, t in findings:
@@ -260,7 +260,7 @@ def _dkim_names(order) -> dict:
     """{domain: DKIM record name} from the handoff files the build brought back."""
     out = {}
     for f in order.path("handoff").glob("*_*.md") if order.path("handoff").exists() else []:
-        m = re.search(r"^\| TXT \| (\S+\._domainkey\.\S+) \|", f.read_text(), re.M)
+        m = re.search(r"^\| TXT \| (\S+\._domainkey\.\S+) \|", f.read_text(encoding="utf-8"), re.M)
         dom = f.name.rsplit("_", 1)[0]
         if m:
             out[dom] = m.group(1)
@@ -332,7 +332,7 @@ def evaluate_recheck(order, out: str):
             table = ""
             hf = next(order.path("handoff").glob(f"{d}_*.md"), None) if order.path("handoff").exists() else None
             if hf:
-                m = re.search(r"## DNS records for .*?(?=\n\nPostal DNS status|\Z)", hf.read_text(), re.S)
+                m = re.search(r"## DNS records for .*?(?=\n\nPostal DNS status|\Z)", hf.read_text(encoding="utf-8"), re.S)
                 table = m.group(0) if m else ""
             msgs.append((f"M6 · DNS records for {d}",
                          messages.render("M6", order, {"<domain>": d, "<ARACIN YAZDIRDIĞI TABLO>": table})[0]))

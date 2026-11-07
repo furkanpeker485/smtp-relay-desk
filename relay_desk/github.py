@@ -18,7 +18,7 @@ APP_DIR = Path(__file__).resolve().parents[1]
 
 # ------------------------------------------------------------------ settings (no secrets)
 def settings() -> dict:
-    s = json.loads(config.SETTINGS.read_text()) if config.SETTINGS.exists() else {}
+    s = json.loads(config.SETTINGS.read_text(encoding="utf-8")) if config.SETTINGS.exists() else {}
     if "device_id" not in s:
         s["device_id"] = uuid.uuid4().hex[:12]
         save_settings(s)
@@ -27,7 +27,7 @@ def settings() -> dict:
 
 def save_settings(s: dict):
     config.HOME.mkdir(parents=True, exist_ok=True)
-    config.SETTINGS.write_text(json.dumps(s, indent=2))
+    config.SETTINGS.write_text(json.dumps(s, indent=2), encoding="utf-8")
 
 
 # ------------------------------------------------------------------ the token
@@ -46,7 +46,7 @@ def save_token(user: str, token: str):
     else:  # no keychain (some Linux servers): a file only you can read
         from .system import lock_down
         p = config.HOME / "github-token"
-        p.write_text(token)
+        p.write_text(token, encoding="utf-8")
         lock_down(p)
         s["github_token_file"] = str(p)
     save_settings(s)
@@ -59,7 +59,7 @@ def token() -> str:
         return ""
     if s.get("github_token_file"):
         p = Path(s["github_token_file"])
-        return p.read_text().strip() if p.exists() else ""
+        return p.read_text(encoding="utf-8").strip() if p.exists() else ""
     kr = _keyring()
     return (kr.get_password(TOKEN_SERVICE, user) or "") if kr else ""
 
@@ -107,7 +107,8 @@ def _env():
 
 
 def git(*args, cwd=None, check=True) -> str:
-    r = subprocess.run(["git", *args], cwd=cwd, env=_env(), capture_output=True, text=True)
+    r = subprocess.run(["git", *args], cwd=cwd, env=_env(), capture_output=True, text=True, encoding="utf-8",
+                       errors="replace")
     if check and r.returncode:
         raise RuntimeError(f"git {' '.join(args[:2])}: {(r.stderr or r.stdout).strip()[-300:]}")
     return r.stdout
@@ -146,7 +147,8 @@ def ensure_data(log=print, remote: str = None):
         git("checkout", "-q", "--orphan", config.DATA_BRANCH, cwd=config.DATA)
         git("remote", "add", "origin", remote, cwd=config.DATA)
         (config.DATA / "README.md").write_text(
-            "# Relay Desk data\n\nEncrypted with your Relay Desk passphrase. Don't edit by hand; Relay Desk syncs it.\n")
+            "# Relay Desk data\n\nEncrypted with your Relay Desk passphrase. Don't edit by hand; Relay Desk syncs it.\n",
+            encoding="utf-8")
         _commit("Relay Desk data branch", push=True)
 
 

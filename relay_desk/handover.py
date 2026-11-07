@@ -47,7 +47,7 @@ def relay_dns_block(report: str) -> str:
 def runbook(order, report: str = "", postal_version: str = "", creds: dict = None) -> tuple:
     """The customer's runbook as Markdown; returns (text, [placeholders left for you])."""
     creds = creds or {}
-    t = _strip_comment(config.RUNBOOK.read_text())
+    t = _strip_comment(config.RUNBOOK.read_text(encoding="utf-8"))
     t = _keep_sections(t, order.get("tier"))
     t = _mode_block(t, order.mode)
     host, ip, mode = order.smtp_host, order.get("server_ip"), order.mode
@@ -97,7 +97,7 @@ def runbook(order, report: str = "", postal_version: str = "", creds: dict = Non
 
 
 def warmup(order) -> tuple:
-    t = config.WARMUP.read_text()
+    t = config.WARMUP.read_text(encoding="utf-8")
     t = re.sub(r"\A<!--.*?-->\s*", "", t, flags=re.S)
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     target = order.get("volume_m3") or "<N>"
@@ -109,7 +109,7 @@ def warmup(order) -> tuple:
 
 def delivery_note(order, checks: str, postal_version: str) -> tuple:
     if order.get("platform") == "upwork":
-        t = re.sub(r"\A<!--.*?-->\s*", "", config.UPWORK_NOTE.read_text(), flags=re.S)
+        t = re.sub(r"\A<!--.*?-->\s*", "", config.UPWORK_NOTE.read_text(encoding="utf-8"), flags=re.S)
         end = (datetime.now(timezone.utc) + timedelta(days=14)).strftime("%Y-%m-%d")
         n = checks.split("/")[0] if checks else "<N>"
         v = {"<Name>": order.get("client"), "<company domain>": order.get("zone"), "<public IP>": order.get("server_ip"),

@@ -50,5 +50,5 @@ def pubkey() -> str:
     for name in ("id_ed25519.pub", "id_ecdsa.pub", "id_rsa.pub"):
         p = SSH_DIR / name
         if p.exists():
-            return p.read_text().strip()
+            return p.read_text(encoding="utf-8").strip()
     return ""

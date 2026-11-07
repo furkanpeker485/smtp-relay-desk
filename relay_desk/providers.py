@@ -19,7 +19,7 @@ ALIASES = {
 
 def table(text: str = None) -> dict:
     """{provider: {port25, unblock, rdns, check, verified}} from the matrix's Markdown table."""
-    text = text if text is not None else config.MATRIX.read_text()
+    text = text if text is not None else config.MATRIX.read_text(encoding="utf-8")
     rows, header = {}, None
     for line in text.splitlines():
         if not line.startswith("| "):

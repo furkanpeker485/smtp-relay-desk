@@ -47,7 +47,7 @@ def test_vault_opens_with_the_passphrase_the_recovery_key_or_an_enrolled_laptop(
 def test_the_vault_file_holds_no_key_in_clear(tmp_path, monkeypatch):
     _laptop(monkeypatch, tmp_path, "a")
     master, recovery = vault.create("correct horse battery staple")
-    text = vault.path().read_text()
+    text = vault.path().read_text(encoding="utf-8")
     for secret in (master.hex(), recovery, recovery.replace("-", ""), "correct horse"):
         assert secret not in text
 
@@ -61,8 +61,8 @@ def test_two_laptops_share_orders_and_the_ssh_key_through_the_remote(tmp_path, m
                              domains="k.example"))
     o.set_secret("cf_api_token", "cf-secret-123")
     config.SSH_DIR.mkdir(parents=True)
-    config.SSH_KEY.write_text("PRIVATE-KEY-A\n")
-    (config.SSH_DIR / "id_ed25519.pub").write_text("ssh-ed25519 AAAA relay-desk@a\n")
+    config.SSH_KEY.write_text("PRIVATE-KEY-A\n", encoding="utf-8")
+    (config.SSH_DIR / "id_ed25519.pub").write_text("ssh-ed25519 AAAA relay-desk@a\n", encoding="utf-8")
     r = sync.run(master)
     assert r["sent"] == 2
     # nothing readable on the remote
@@ -78,7 +78,7 @@ def test_two_laptops_share_orders_and_the_ssh_key_through_the_remote(tmp_path, m
     assert r["got"] == 2
     ob = store.load(o.slug)
     assert ob.get("company") == "Kestrel" and ob.secrets()["cf_api_token"] == "cf-secret-123"
-    assert config.SSH_KEY.read_text() == "PRIVATE-KEY-A\n"
+    assert config.SSH_KEY.read_text(encoding="utf-8") == "PRIVATE-KEY-A\n"
     if os.name != "nt":
         assert oct(config.SSH_KEY.stat().st_mode)[-3:] == "600"
 
@@ -106,9 +106,9 @@ def test_a_wrong_passphrase_gets_nothing(tmp_path, monkeypatch, remote):
 def test_settings_never_hold_the_token(tmp_path, monkeypatch):
     _laptop(monkeypatch, tmp_path, "a")
     github.save_token("furkan", "github_pat_SECRET")
-    assert "github_pat_SECRET" not in config.SETTINGS.read_text()
+    assert "github_pat_SECRET" not in config.SETTINGS.read_text(encoding="utf-8")
     assert github.token() == "github_pat_SECRET"
-    assert json.loads(config.SETTINGS.read_text())["github_user"] == "furkan"
+    assert json.loads(config.SETTINGS.read_text(encoding="utf-8"))["github_user"] == "furkan"
 
 
 def test_first_run_then_a_restart_opens_by_itself(tmp_path, monkeypatch, remote):
