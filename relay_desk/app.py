@@ -6,6 +6,7 @@ from rich.markup import escape
 from textual import on, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
+from textual.css.query import NoMatches
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Button, Footer, Input, Label, ListItem, ListView, RichLog, Select, Static, TextArea
@@ -264,7 +265,10 @@ class RelayDesk(App):
             parts.append(f"[#e8b04a]{waiting} need you[/]")
         color = "#43b581" if self.sync_note.startswith("synced") else "#9aa3ad"
         parts.append(f"[{color}]● {self.sync_note}[/]")
-        self.query_one("#brand-stats", Static).update(" · ".join(parts))
+        try:
+            self.query_one("#brand-stats", Static).update(" · ".join(parts))
+        except NoMatches:  # a sync that finished while the app was closing
+            pass
 
     @on(ListView.Highlighted, "#orders")
     def picked(self, event):

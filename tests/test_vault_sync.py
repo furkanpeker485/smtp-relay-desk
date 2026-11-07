@@ -149,7 +149,7 @@ def test_first_run_then_a_restart_opens_by_itself(tmp_path, monkeypatch, remote)
             app.screen.query_one("#saved").press()
             for _ in range(600):
                 await pilot.pause(0.05)
-                if app.master:
+                if app.master and app.sync_note != "local only":  # unlocked, and the first sync finished
                     break
             assert app.master and github.token() == "github_pat_TEST"
             assert github.settings()["device_id"] in vault.devices()
@@ -159,7 +159,7 @@ def test_first_run_then_a_restart_opens_by_itself(tmp_path, monkeypatch, remote)
         async with app.run_test(size=(160, 50)) as pilot:
             for _ in range(600):
                 await pilot.pause(0.05)
-                if app.master:
+                if app.master and app.sync_note != "local only":
                     break
             assert app.master, "an enrolled laptop opens by itself"
             assert not isinstance(app.screen, (SignInScreen, CreateVaultScreen))
