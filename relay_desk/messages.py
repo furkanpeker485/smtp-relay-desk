@@ -1,4 +1,5 @@
-"""Client messages, read from their sources (Musteri_Mesajlari.md M1–M10, the Upwork texts) and filled for an order."""
+"""Client messages, read from the order's own platform folder (Upwork/ or Fiverr/: Musteri_Mesajlari.md M1–M10, the
+offers, the decline) and filled for the order."""
 import re
 
 from . import config
@@ -12,9 +13,9 @@ def _blocks(text: str):
     return re.findall(r"```[a-z]*\n(.*?)```", text, re.S)
 
 
-def library() -> dict:
-    """{'M1': text, ...} from Musteri_Mesajlari.md: each section's first fenced block."""
-    text = config.MESSAGES.read_text(encoding="utf-8")
+def library(platform: str) -> dict:
+    """{'M1': text, ...} from the platform's Musteri_Mesajlari.md: each section's first fenced block."""
+    text = config.messages_file(platform).read_text(encoding="utf-8")
     out = {}
     for m in re.finditer(r"^## (M\d+)\.[^\n]*\n(.*?)(?=^## M\d+\.|\Z)", text, re.S | re.M):
         blocks = _blocks(m.group(2))
@@ -67,7 +68,7 @@ def values(order) -> dict:
 
 
 def render(msg_id: str, order, extra: dict = None):
-    text = library()[msg_id]
+    text = library(order.get("platform"))[msg_id]
     if msg_id == "M8":
         start, end = text.find("• Admin panel:"), text.find("• Checks passed")
         if order.mode == "vpn":
@@ -79,3 +80,8 @@ def render(msg_id: str, order, extra: dict = None):
     v = values(order)
     v.update(extra or {})
     return fill(text, v)
+
+
+def support_line(platform: str) -> str:
+    """The runbook's support sentence, in the platform's own words."""
+    return block_after(config.messages_file(platform), "## Runbook support line")

@@ -47,7 +47,7 @@ The first start builds Relay Desk's own Python environment, which takes about a 
    by itself; leave it there. Add nothing else, and leave the *Account* tab at 0.
 5. Click **Generate token**, copy it (it starts with `github_pat_`), paste it into Relay Desk, then click **Connect**.
 
-The token goes into this laptop's keychain and is never shown again. Relay Desk then fetches the gig repo (every text
+The token goes into this laptop's keychain and is never shown again. Relay Desk then fetches the gig repo (its `1. SMTP Relay/` folder: every text
 it sends) and your encrypted data by itself.
 
 ### 2. Your passphrase (first laptop only)

@@ -35,7 +35,8 @@ def test_matrix_is_read_from_the_upwork_file():
 @pytest.mark.parametrize("answer,name,status", [
     ("Hetzner CX22", "Hetzner Cloud", "blocked"),
     ("google cloud compute engine", "Google Cloud", "never"),
-    ("OVH VPS", "OVHcloud", "open"),
+    ("OVH VPS", "OVHcloud", "blocked"),  # its own support article, checked 2026-11-09
+    ("Contabo VPS M", "Contabo", "blocked"),  # reports disagree: treat as blocked until tested
     ("AWS EC2 t3.small", "AWS EC2", "blocked"),
     ("Some local host", None, "unknown"),
 ])
@@ -45,9 +46,11 @@ def test_provider_lookup(answer, name, status):
 
 
 # ---------------------------------------------------------------- messages (Musteri_Mesajlari.md)
-def test_every_message_is_read():
-    lib = messages.library()
-    assert {f"M{i}" for i in range(1, 11)} <= set(lib)
+@pytest.mark.parametrize("platform", ["upwork", "fiverr"])
+def test_every_message_is_read_from_its_own_platform(platform):
+    assert {f"M{i}" for i in range(1, 11)} <= set(messages.library(platform))
+    other = {"upwork": "fiverr", "fiverr": "upwork"}[platform]
+    assert other not in config.messages_file(platform).read_text(encoding="utf-8").lower()
 
 
 def test_m1_is_filled_and_keeps_the_client_facing_hints():
@@ -59,15 +62,15 @@ def test_m1_is_filled_and_keeps_the_client_facing_hints():
 
 
 def test_m8_picks_the_panel_line_for_the_mode():
-    t, _ = messages.render("M8", order(tier="standard"), {"<X/Y>": "19/19"})
+    t, _ = messages.render("M8", order(platform="fiverr", tier="standard"), {"<X/Y>": "19/19"})
     assert "ssh -L 5000:127.0.0.1:5000 root@203.0.113.10" in t and "19/19" in t and "<TUNNEL" not in t
-    t, _ = messages.render("M8", order(tier="premium"), {"<X/Y>": "20/20"})
+    t, _ = messages.render("M8", order(platform="fiverr", tier="premium"), {"<X/Y>": "20/20"})
     assert "https://web-panel.smtp.kestrel.example on the VPN" in t and "<VPN" not in t
 
 
 # ---------------------------------------------------------------- screening (PDF §3, §6)
 def test_a_clean_order_goes_with_its_messages():
-    r = screening.screen(order(provider="OVH VPS"), lookup_dns=False)
+    r = screening.screen(order(provider="Hetzner CX22", port25_answer="yes"), lookup_dns=False)
     assert r.verdict == "go", r.findings
     assert [t for t, _ in r.messages][:2] == ["M1 · Welcome and what I need", "M2 · Cloudflare API token"]
 
@@ -172,7 +175,7 @@ def test_steps_advance_in_order():
 # ---------------------------------------------------------------- the app
 def test_the_app_starts_shows_orders_and_screens_one():
     from relay_desk.app import RelayDesk
-    order(provider="OVH VPS", company="Acme Logistics")
+    order(provider="Hetzner CX22", port25_answer="yes", company="Acme Logistics")
 
     async def go():
         app = RelayDesk()
@@ -312,7 +315,7 @@ def test_every_message_fills_the_relay_name_and_ip():
 
 def test_the_button_says_continue_for_a_step_that_stopped():
     from relay_desk.app import RelayDesk
-    o = order(provider="OVH VPS", company="Acme Logistics")
+    o = order(provider="Hetzner CX22", port25_answer="yes", company="Acme Logistics")
     o.set_step("screen", "done"); o.set_step("check", "done"); o.set_step("build", "waiting"); o.save()
 
     async def go():
@@ -328,7 +331,7 @@ def test_the_button_says_continue_for_a_step_that_stopped():
 
 def test_aftercare_offer_names_the_relay_and_the_button_says_run_again():
     from relay_desk.app import RelayDesk
-    o = order(provider="OVH VPS", company="Acme Logistics", platform="upwork")
+    o = order(provider="Hetzner CX22", port25_answer="yes", company="Acme Logistics", platform="upwork")
     o.data["delivered_at"] = "2026-11-01"
     for s in store.STEPS[:-1]:
         o.set_step(s, "done")
@@ -351,3 +354,96 @@ def test_paths_under_home_are_shown_with_a_tilde(tmp_path):
     from relay_desk import system
     assert system.short(Path.home() / "x" / "y.zip") == str(Path("~") / "x" / "y.zip")
     assert system.short(Path("/elsewhere/y.zip")).endswith("y.zip")
+
+
+# ---------------------------------------------------------------- Upwork and Fiverr never mix
+@pytest.mark.parametrize("platform", ["upwork", "fiverr"])
+def test_an_order_reads_only_its_own_platform_folder(platform):
+    """Screening (a clean order and a declined one), the runbook, the delivery message and aftercare: no file of the
+    other platform is ever opened, and the words the client gets name only its own platform."""
+    import sys
+    other = str(config.platform_dir({"upwork": "fiverr", "fiverr": "upwork"}[platform]))
+    mine = str(config.platform_dir(platform))
+    opened = []
+
+    def hook(event, args):
+        if event == "open" and args and isinstance(args[0], (str, os.PathLike)):
+            opened.append(os.path.abspath(os.fspath(args[0])))
+    sys.addaudithook(hook)
+    o = order(platform=platform, provider="Hetzner CX22", port25_answer="yes")
+    start = len(opened)
+    clean = screening.screen(o, lookup_dns=False)
+    declined = screening.screen(order(platform=platform, list_source="We bought a lead list"), lookup_dns=False)
+    text, _ = handover.runbook(o, "", "3.3.7", {})
+    note, _ = handover.delivery_note(o, "19/19", "3.3.7")
+    after = steps.aftercare(o, log=lambda l: None)
+    seen = opened[start:]
+    assert not [p for p in seen if p.startswith(other)], "opened the other platform's files"
+    assert any(p.startswith(mine) for p in seen), "read nothing from its own platform"
+    words = " ".join([text, note] + [m for _, m in clean.messages + declined.messages + after["messages"]]).lower()
+    name, other_name = ("upwork", "fiverr") if platform == "upwork" else ("fiverr", "upwork")
+    assert other_name not in words and name in words
+    assert "Decline (polite)" in dict(declined.messages)
+
+
+# ---------------------------------------------------------------- Fiverr: its requirements page, then M1 by number
+FIVERR_PAGE = """Which hostname do you want for the relay (e.g. smtp.yourcompany.com), which domains will send mail, and which apps or servers will use it? Where is your server hosted?
+smtp.kestrel-mail.com; we send from kestrelfreight.com and kestrel.de; our ERP uses it. Hosted at Hetzner, CX22.
+The relay needs one domain on Cloudflare DNS (free plan). Your sending domains can be anywhere. Which fits?
+We have a domain on Cloudflare we can use
+How should your team reach the relay's admin panel?
+From our private VPN: the server already has a VPN/private IP (Premium)
+"""
+
+FIVERR_M1_REPLY = """1. 203.0.113.10, user root, key added
+2. Hetzner CX22
+3. sent separately
+4. kestrel-mail.com
+5. kestrelfreight.com and kestrel.de
+6. I don't know
+7. Yes, in their panel
+8. Invoices and password resets from our ERP
+9. Customers who sign up in our app
+10. 200 / 800 / 1.5k
+11. We do, Kestrel Freight Ltd
+12. No
+"""
+
+
+def test_the_fiverr_requirements_page_fills_the_relay_domains_hoster_and_package():
+    from relay_desk import intake
+    f = intake.parse(FIVERR_PAGE)
+    assert f["zone"] == "kestrel-mail.com" and f["domains"] == "kestrelfreight.com, kestrel.de"
+    assert f["provider"].startswith("Hosted at Hetzner") and f["tier"] == "premium"
+
+
+def test_a_fiverr_reply_to_m1_by_number_fills_the_vetting_answers():
+    from relay_desk import intake
+    asked = intake.numbered_questions(messages.library("fiverr")["M1"])
+    assert len(asked) >= 11
+    f = intake.parse(FIVERR_M1_REPLY, asked)
+    assert (f["server_ip"], f["ssh_user"], f["zone"]) == ("203.0.113.10", "root", "kestrel-mail.com")
+    assert f["port25_answer"] == "unknown" and f["rdns_answer"] == "panel" and f["owns_domain"] == "yes"
+    assert (f["volume_w1"], f["volume_w4"], f["volume_m3"]) == ("200", "800", "1500")
+    assert f["use_case"].startswith("Invoices") and f["list_source"].startswith("Customers")
+    # and the order these fill is a clean one for screening
+    o = order(**dict(f, platform="fiverr", port25_answer="yes"))  # the client then confirmed port 25 by message
+    assert screening.screen(o, lookup_dns=False).verdict == "go"
+
+
+def test_the_form_reads_a_fiverr_reply_when_fiverr_is_picked():
+    from relay_desk.app import OrderForm, RelayDesk
+
+    async def go():
+        app = RelayDesk()
+        async with app.run_test(size=(160, 60)) as pilot:
+            form = OrderForm()
+            app.push_screen(form)
+            await pilot.pause()
+            form.query_one("#f-platform").value = "fiverr"
+            form.query_one("#paste").text = FIVERR_M1_REPLY
+            form.fill()
+            await pilot.pause()
+            assert form.query_one("#f-zone").value == "kestrel-mail.com"
+            assert form.query_one("#f-volume_m3").value == "1500"
+    asyncio.run(go())

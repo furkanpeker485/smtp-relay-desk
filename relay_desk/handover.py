@@ -75,8 +75,7 @@ def runbook(order, report: str = "", postal_version: str = "", creds: dict = Non
             rows.append(line)
     t = "".join(rows)
     t = t.replace("<screenshots>", "Full-header screenshots and the Mail-Tester report are attached.")
-    t = t.replace("message me on Fiverr.", "message me on Upwork." if order.get("platform") == "upwork" else
-                  "message me on Fiverr.")
+    t = t.replace("<support>", messages.support_line(order.get("platform")))
     t = t.replace("`<domain>_<app>.md`", "`<domain>_" + app + ".md`")
     fill = {
         "<Company>": order.get("company") or order.get("client"),

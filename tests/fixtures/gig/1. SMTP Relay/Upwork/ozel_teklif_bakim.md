@@ -11,7 +11,7 @@ Upwork sözleşmesidir; asla eski siparişin içinde bedava yapılmaz.
 | Price | $60 (1 relay) – $90 (relay + n8n, or 2+ sending domains) |
 
 ```
-Monthly monitoring for your [SMTP relay / n8n server]:
+Monthly monitoring for your SMTP relay:
 • Queue checks and blocklist watch for your sending IP
 • Security patching of the server and the application, with a backup first
 • One small configuration change included (new credential, new sending domain, DNS fix)
@@ -29,11 +29,9 @@ Anything beyond one small change is quoted as per-incident work.
 | Weekly limit | Olaya göre 2–4 saat |
 
 ```
-Per-incident work on your [SMTP relay / n8n server]: I'll investigate [the issue] and fix what's in my
-scope. Hourly, capped at [N] hours unless you approve more. Replies within one business day.
+Per-incident work on your SMTP relay: I'll investigate [the issue] and fix what's in my scope. Hourly, capped at [N] hours unless you approve more. Replies within one business day.
 ```
 
 ## 3. Eklentiler (siparişten sonra eklenirse)
 
-Fiyatlar: `katalog/01_postal_relay.md` → Add-ons (ek gönderici domain, ısınma koçluğu, DMARC rapor incelemesi) ve
-`katalog/02_n8n.md` → Add-ons. Sipariş sonrası istenirse aynı fiyatla ayrı sabit fiyatlı sözleşme.
+Fiyatlar: `katalog/01_postal_relay.md` → Add-ons (ek gönderici domain, ısınma koçluğu, DMARC rapor incelemesi). Sipariş sonrası istenirse aynı fiyatla ayrı sabit fiyatlı sözleşme.

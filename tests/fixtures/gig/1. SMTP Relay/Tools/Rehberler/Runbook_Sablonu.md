@@ -220,5 +220,4 @@ On an admin laptop:
 
 ## 12. Support
 
-The deployment is complete and handed over. Changes, new domains, maintenance or incident help
-are available as a separate order: message me on Fiverr.
+The deployment is complete and handed over. <support>

@@ -103,7 +103,7 @@ def screen(order, lookup_dns=True) -> Result:
         r.add("ok", f"{name}: outbound port 25 usually open.")
     elif status == "unknown":
         r.add("warn", f"Provider '{order.get('provider') or '?'}' isn't in the port-25 matrix: check its policy (and "
-                      "add a row to Upwork/hosting_port25_matrisi.md).")
+                      "add a row to Tools/hosting_port25_matrisi.md).")
     if facts:
         r.add("ok", f"rDNS at {name}: {facts['rdns']}" + ("" if facts.get("verified") else "  (matrix row not verified yet)"))
     if str(order.get("rdns_answer")).lower() in ("no", "unknown", ""):
@@ -126,7 +126,7 @@ def screen(order, lookup_dns=True) -> Result:
 
     # -- messages
     if r.verdict == "decline":
-        r.messages.append(("Decline (polite)", messages.block_after(messages.config.DECLINE, "Reddederken")))
+        r.messages.append(("Decline (polite)", messages.block_after(*messages.config.decline(order.get("platform")))))
     else:
         welcome, _ = messages.render("M1", order)
         r.messages.append(("M1 · Welcome and what I need", welcome))

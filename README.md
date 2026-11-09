@@ -19,7 +19,9 @@ git clone https://github.com/furkanpeker485/smtp-relay-desk.git
 | `./smtp-relay-desk/relay-desk` | `smtp-relay-desk\relay-desk.cmd` |
 
 The first start sets up its own Python environment. Everything else it fetches and updates by itself: the gig repo
-(`smtp-relay-gig`: the delivery tool and every text the app sends), your encrypted data, and the app itself.
+(`smtp-relay-gig`: all of the freelance work; Relay Desk reads only its `1. SMTP Relay/` folder: `Tools/` for what every
+order uses, and per order only that order's platform folder, `Upwork/` or `Fiverr/`), your encrypted data, and the app
+itself.
 
 ### First run on a laptop (two screens, once)
 
@@ -35,6 +37,14 @@ The first start sets up its own Python environment. Everything else it fetches a
    password manager, away from the laptop). On every other laptop you type the passphrase (or the recovery key) once.
 
 From then on the laptop opens by itself and syncs on its own.
+
+## Upwork and Fiverr
+
+Both work end to end. An Upwork order uses only `1. SMTP Relay/Upwork/` (its messages, decline, delivery note, warm-up
+plan, retainer offer), a Fiverr order only `1. SMTP Relay/Fiverr/` (its messages M1–M10, decline, custom offers); the
+tests prove neither ever opens the other's files. **New order** reads either platform's page: Upwork's requirements, or
+Fiverr's requirements page (hostname, sending domains, hoster, panel → package). On Fiverr, M1 asks the vetting questions
+by number; paste the client's numbered reply into **Edit order → Fill from paste** (Platform: Fiverr).
 
 ## Your five steps
 

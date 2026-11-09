@@ -1,9 +1,10 @@
 # Müşteri mesajları (hazır metinler)
 
-Fiverr'da müşteriye gönderdiğin her şey burada, İngilizce ve kopyala-yapıştır hazır.
+Upwork'te müşteriye gönderdiğin her şey burada, İngilizce ve kopyala-yapıştır hazır. Relay Desk bu dosyayı yalnız
+Upwork siparişleri için okur.
 `<...>` kısımlarını doldur; `<` ve `>` işaretlerini de sil.
 
-**Kural:** Müşteriden **asla Fiverr mesajında parola istemezsin.** Fiverr'ın kuralları ve güvenlik için SSH erişimini anahtarla al: müşteri senin public anahtarını sunucuya ekler. Cloudflare token'ı bir istisna: tek amaçlı ve kısıtlı bir anahtar olduğu için mesajla alınabilir, iş bitince müşteri onu silebilir (M10).
+**Kural:** Müşteriden **asla Upwork mesajında parola istemezsin.** Upwork'ün kuralları ve güvenlik için SSH erişimini anahtarla al: müşteri senin public anahtarını sunucuya ekler. Cloudflare token'ı bir istisna: tek amaçlı ve kısıtlı bir anahtar olduğu için mesajla alınabilir, iş bitince müşteri onu silebilir (M10).
 
 ---
 
@@ -121,31 +122,18 @@ from your normal domains (e.g. @yourcompany.com); your DNS team only adds
 four records I'll give you for each of them.
 ```
 
-## M8. Teslim mesajı
+## M8. Teslim mesajı (Upwork: teslim notu)
 
 ```
-Your SMTP relay is live 🎉
-
-• Server: smtp.<your domain>  ·  ports 587 and 25  ·  authentication required
-• Set STARTTLS in every application: the server also accepts a login without it, which would send the password unencrypted
-• Attached: SMTP settings for each sending domain (username/password inside),
-  the server report and the runbook.
-• Admin panel: <TUNNEL: ssh -L 5000:127.0.0.1:5000 <user>@<IP>, then open
-  http://127.0.0.1:5000>  <VPN: https://web-panel.<smtp host> on the VPN>
-• Checks passed: <X/Y> (TLS, no open relay, SPF/DKIM/DMARC, backups).
-• Backups run every night at 02:30 UTC and are kept for 14 days.
-
-Please store the passwords in your password manager and delete this message's
-attachments afterwards. You can now remove my SSH key and the Cloudflare token.
-Need changes later, more domains or a maintenance plan? Just message me.
+Upwork orders are delivered with the delivery note in teslim_ekleri/teslim_notu.md (Upwork → the contract → Submit work).
 ```
 
 ## M9. Teslimden sonra "bir sorum var" (destek ücretli)
 
 ```
-Happy to help! Post-delivery work is outside the order, so I'll send you a
-custom offer: <ne yapılacak, kısaca> — <süre>, <fiyat>.
-Quick questions about the delivered settings are of course free.
+Happy to help! Work after delivery goes through a separate Upwork contract (fixed-price or hourly), so it's clear what's
+included: <ne yapılacak, kısaca> — <süre>, <fiyat>.
+Quick questions about the delivered settings are of course free during the 14-day warranty.
 ```
 
 ## M10. Erişimi kaldırma hatırlatması (teslimle birlikte)
@@ -160,3 +148,9 @@ For security, once you've confirmed everything works:
 ## M11. (kaldırıldı)
 
 "DNS migration to Cloudflare" ekstrası 19 Ekim 2026'da kaldırıldı: müşterinin DNS'ini taşımak bu hizmetin işi değil. Yerine **M7** (ayrı relay domain'i) ve **M6** (DNS ekibine 4 kayıt).
+
+## Runbook support line
+
+```
+Changes after the 14-day configuration warranty (more domains, a monitoring retainer) are available as a separate Upwork contract: message me on Upwork.
+```

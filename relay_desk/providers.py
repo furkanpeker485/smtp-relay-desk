@@ -1,4 +1,4 @@
-"""The hosting providers' port-25 and rDNS facts, read from Upwork/hosting_port25_matrisi.md (the one source)."""
+"""The hosting providers' port-25 and rDNS facts, read from Tools/hosting_port25_matrisi.md (the one source)."""
 import re
 
 from . import config
@@ -43,8 +43,9 @@ def lookup(provider: str, rows: dict = None):
     for name, keys in ALIASES.items():
         if name in rows and any(k in p for k in keys):
             facts = rows[name]
-            t, u = facts["port25"].lower(), facts["unblock"].lower()
-            if "açık" in t:
+            t, u = facts["port25"].lower().lstrip("*"), facts["unblock"].lower()
+            # the cell's opening words decide ("Kapalı (25 ve 465; 587 açık)" is blocked, not open)
+            if t.startswith(("açık", "genelde açık")):
                 status = "open"
             elif "her zaman" in t or u.startswith("açılmaz"):
                 status = "never"

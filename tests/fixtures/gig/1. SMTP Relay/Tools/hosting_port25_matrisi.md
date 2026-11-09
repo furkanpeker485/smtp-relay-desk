@@ -38,16 +38,16 @@ satırlar). rDNS için ayrıca katalog 1'de gereksinim 3 ve bir SSS var. Müşte
 
 | Sağlayıcı | Giden port 25 (bilinen durum) | Açtırma | rDNS (PTR) nasıl ayarlanır | Doğrula (sağlayıcı belgesinde ara) | Doğrulandı |
 |---|---|---|---|---|---|
-| Hetzner Cloud | Yeni hesaplarda kapalı | Hesap belli bir süre ve ilk fatura ödendikten sonra destek talebiyle | Panel: sunucu → Networking → IP → Reverse DNS | "Hetzner Cloud port 25 unblock" | |
+| Hetzner Cloud | Kapalı (25 ve 465; 587 açık) | İlk ay dolup ilk fatura ödendikten sonra destek talebi (limit request); kullanım ve hacim soruluyor, duruma göre | Panel: sunucu → Networking → IP → Reverse DNS | "Hetzner Cloud port 25 unblock" | 2026-11-09 (forum ve blog; resmî FAQ: docs.hetzner.com/cloud/servers/faq) |
 | DigitalOcean | Kapalı | Genelde açılmıyor; bir SMTP servisi öneriyorlar | Otomatik: Droplet'in adı (adı `smtp.<alanadi>` yap) | "DigitalOcean SMTP port blocked" | |
-| Vultr | Kapalı | Hesap doğrulandıktan sonra destek talebiyle | Panel: sunucu → Settings → IPv4 → Reverse DNS | "Vultr port 25" | |
-| Linode (Akamai) | Yeni hesaplarda kapalı | Destek talebi ve inceleme | Panel: Network → IP → Edit RDNS | "Linode SMTP restrictions" | |
+| Vultr | Yeni sunucularda kapalı (resmî belge) | Destek talebi, kullanım anlatılır; hesap yaşına göre duruma göre | Panel: sunucu → Settings → IPv4 → Reverse DNS | "Vultr why is SMTP blocked" | 2026-11-09 (docs.vultr.com) |
+| Linode (Akamai) | 2019-11-05 sonrası hesaplarda 25, 465 ve 587 kapalı (resmî belge) | Destek talebi; hesap bütünüyle incelenir; TLS ve opt-in şartı | Panel: Network → IP → Edit RDNS | "Akamai send email on the cloud computing platform" | 2026-11-09 (techdocs.akamai.com) |
 | AWS EC2 | Kapalı/kısıtlı | "Remove email sending limitations" formu | Elastic IP → Update reverse DNS (önce A kaydı gerekir) | "EC2 port 25 throttling" | |
 | Google Cloud | Her zaman kapalı | Açılmaz; bir SMTP servisi ya da 587/465 üzerinden relay | VM'in dış IP'sinde PTR (alan adı doğrulaması ister) | "GCP sending email port 25" | |
 | Microsoft Azure | Çoğu abonelik türünde kapalı | Kurumsal sözleşmelerde açık; diğerlerinde açılmaz | Public IP'nin reverse FQDN'i (CLI / PowerShell) | "Azure outbound SMTP connectivity" | |
 | Scaleway | Varsayılan kapalı | Kimlik doğrulamasından sonra konsoldan açılabilir | Konsol: IP → reverse | "Scaleway SMTP port" | |
-| OVHcloud | Genelde açık (spam izlemesi var) | — | Panel: IP → Modify reverse | "OVH port 25 VPS" | |
-| Contabo | Genelde açık | — | Panel: Reverse DNS management | "Contabo port 25" | |
+| OVHcloud | **Kapalı** (resmî destek makalesi; üçüncü taraflar "açık" diyor, yanlış) | Belgede açtırma yolu net değil; destek | Panel: IP → Modify reverse | "OVHcloud how to optimize the sending of emails" | 2026-11-09 (support.us.ovhcloud.com) |
+| Contabo | **Belirsiz**: raporlar çelişiyor (açık / destekle açıldı) | Kurulumdan hemen sonra test et; kapalıysa destek | Panel: Reverse DNS management | "Contabo port 25" | 2026-11-09 (yalnız forum; resmî belge yok) |
 
 ## Port 25 kapalıysa: iki standart çıkış yolu (PDF §3)
 
